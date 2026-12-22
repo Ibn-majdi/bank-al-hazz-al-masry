@@ -25,7 +25,8 @@
 
   <ItemGroup>
     <!-- The real game code under test. -->
-    <Compile Include="../Assets/Scripts/**/*.cs" LinkBase="GameCode" />
+    <Compile Remove="Preview/**;UnityCompile/**" />
+    <Compile Include="../Assets/Scripts/*.cs" LinkBase="GameCode" />
   </ItemGroup>
 
   <ItemGroup>

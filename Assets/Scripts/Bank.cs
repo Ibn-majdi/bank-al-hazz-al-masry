@@ -18,8 +18,7 @@ namespace BankAlHazz
 
         private void Awake()
         {
-            board = GetComponent<Board>();
-            if (board == null) board = FindObjectOfType<Board>();
+            if (board == null) board = GetComponent<Board>();
         }
 
         /// <summary>
@@ -81,7 +80,8 @@ namespace BankAlHazz
             foreach (var p in board.PropertiesInGroup(property.Group))
             {
                 if (p.IsMortgaged) { reason = "group_mortgaged"; return false; }
-                if (p.Houses < housesForHotel) { reason = "not_enough_houses"; return false; }
+                // A neighbour that already became a hotel has 0 houses but still counts.
+                if (!p.HasHotel && p.Houses < housesForHotel) { reason = "not_enough_houses"; return false; }
             }
             if (HotelsRemaining <= 0) { reason = "no_hotels_left"; return false; }
             if (!player.CanAfford(property.HouseCost)) { reason = "cannot_afford"; return false; }

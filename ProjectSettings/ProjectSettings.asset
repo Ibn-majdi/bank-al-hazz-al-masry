@@ -17,3 +17,4 @@ PlayerSettings:
   runInBackground: 0
   targetDevice: 2
   targetPlatform: 1
+  activeInputHandler: 0

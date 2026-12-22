@@ -1,0 +1,27 @@
+#!/bin/sh
+# Tests/Preview/run.sh <out-dir> [render]
+# Plays four whole matches on the real game code; "render" also draws the pictures.
+set -e
+cd "$(dirname "$0")/../.."; OUT=$1; mkdir -p "$OUT"
+python3 - "$OUT" <<'P'
+import json, sys
+from fontTools.ttLib import TTFont
+out = {}
+for n in ('Cairo-SemiBold', 'Cairo-ExtraBold'):
+    f = TTFont(f'Assets/Resources/Fonts/{n}.ttf')
+    out[n] = {str(c): f['hmtx'][g][0] / f['head'].unitsPerEm for c, g in f.getBestCmap().items() if c < 65536}
+json.dump(out, open(sys.argv[1] + '/advance.json', 'w'))
+P
+dotnet build Tests/Preview -o "$OUT/bin" -v q
+PIDS=""
+play() { dotnet "$OUT/bin/Preview.dll" "$PWD" "$OUT" "$@" & PIDS="$PIDS $!"; }
+play 1 1920 ar 1 40 15
+play 2 2340 en 3 28 15
+play 3 1920 ar 3 40 60
+play 4 2340 ar 2 32 30
+for p in $PIDS; do wait $p; done
+if [ "$2" = render ]; then
+  PIDS=""
+  for f in "$OUT"/shots-*.json; do node Tests/Preview/render.js "$OUT" "$(basename "$f")" & PIDS="$PIDS $!"; done
+  for p in $PIDS; do wait $p; done
+fi

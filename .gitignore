@@ -74,3 +74,7 @@ Tests/obj/
 # ...but the test project file itself is hand-written and MUST be committed.
 # The "*.csproj" rule above exists for the ones Unity generates, not this one.
 !Tests/BankAlHazz.Tests.csproj
+Tests/*/bin/
+Tests/*/obj/
+!Tests/UnityCompile/UnityCompile.csproj
+!Tests/Preview/Preview.csproj

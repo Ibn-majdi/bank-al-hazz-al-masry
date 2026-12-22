@@ -19,6 +19,11 @@ namespace BankAlHazz
         private readonly List<Player> activeBidders = new List<Player>();
         private float timerSeconds;
 
+        public float TimeRemaining => timerSeconds;
+        /// <summary>The solo UI pauses the clock while the computer players think.</summary>
+        public bool TimerPaused;
+        public bool IsBidding(Player player) => activeBidders.Contains(player);
+
         public event System.Action<Player, int> OnBidPlaced;
         public event System.Action<Player, int> OnAuctionFinished; // winner (null = no sale), price
 
@@ -35,7 +40,7 @@ namespace BankAlHazz
 
         private void Update()
         {
-            if (!IsRunning) return;
+            if (!IsRunning || TimerPaused) return;
             timerSeconds -= Time.deltaTime;
             if (timerSeconds <= 0f) Finish();
         }
@@ -56,8 +61,12 @@ namespace BankAlHazz
         public void Pass(Player player)
         {
             activeBidders.Remove(player);
-            if (activeBidders.Count <= 1 && CurrentBidder != null) Finish();
+            // Last bidder standing wins; if everybody passed, there is no sale.
+            if (activeBidders.Count == 0 || (activeBidders.Count == 1 && CurrentBidder == activeBidders[0])) Finish();
         }
+
+        /// <summary>End now: the highest bid wins.</summary>
+        public void Close() { if (IsRunning) Finish(); }
 
         private void Finish()
         {

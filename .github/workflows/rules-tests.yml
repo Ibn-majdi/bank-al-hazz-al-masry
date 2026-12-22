@@ -14,6 +14,7 @@ on:
       - '**'
     paths:
       - 'Assets/Scripts/**'
+      - 'Assets/Resources/**'
       - 'Tests/**'
       - '.github/workflows/rules-tests.yml'
   pull_request:
@@ -50,3 +51,16 @@ jobs:
           name: rules-test-results
           path: TestResults
           retention-days: 14
+
+  play:
+    name: Compile against Unity and play matches
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Compile all scripts against real Unity libraries
+        run: dotnet build Tests/UnityCompile
+      - name: Play four whole matches on the real screens
+        run: pip install fonttools && Tests/Preview/run.sh "$RUNNER_TEMP/preview"

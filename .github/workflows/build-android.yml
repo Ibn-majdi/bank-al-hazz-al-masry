@@ -40,6 +40,7 @@ jobs:
           customImage: unityci/editor:ubuntu-6000.6.10f1-android-4
           androidExportType: androidPackage
           buildName: bank-al-hazz
+          buildMethod: BankAlHazz.EditorTools.BuildScript.Android
           allowDirtyBuild: true
 
       - name: Upload APK

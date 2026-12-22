@@ -215,6 +215,17 @@ namespace BankAlHazz.Tests
             Assert.False(bank.Mortgage(owner, brown[0]));
         }
 
+        [Fact]
+        public void SecondHotelInAGroup_IsAllowedBesideAnExistingHotel()
+        {
+            GiveFullSet(PropertyGroup.Brown);
+            owner.Cash = 5000;
+            var brown = board.PropertiesInGroup(PropertyGroup.Brown);
+            for (int i = 0; i < 4; i++) foreach (var p in brown) Assert.True(bank.BuildHouse(owner, p));
+
+            foreach (var p in brown) Assert.True(bank.BuildHotel(owner, p, 4));
+        }
+
         // ---- GO ----------------------------------------------------------------
 
         [Fact]

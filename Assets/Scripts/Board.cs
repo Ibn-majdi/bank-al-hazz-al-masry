@@ -94,6 +94,15 @@ namespace BankAlHazz
                 kept.Add(sq);
             }
 
+            // Removing groups shifts everything after them, so Jail, Parking and
+            // Go To Jail would drift off the corners. Put the four corners back
+            // on the corners; every other square keeps its order.
+            var corners = kept.FindAll(q => q.Type == SquareType.Go || q.Type == SquareType.JailJustVisiting
+                || q.Type == SquareType.FreeParking || q.Type == SquareType.GoToJail);
+            kept.RemoveAll(corners.Contains);
+            for (int i = 0; i < corners.Count; i++)
+                kept.Insert(i * size / 4, corners[i]);
+
             // Re-index after removal so movement stays contiguous.
             for (int i = 0; i < kept.Count; i++)
                 kept[i].Index = i;
@@ -113,6 +122,18 @@ namespace BankAlHazz
         {
             int wrapped = ((index % squares.Count) + squares.Count) % squares.Count;
             return squares[wrapped];
+        }
+
+        /// <summary>
+        /// Where a square of the classic 40 layout sits on THIS board. Cards name
+        /// a place ("Advance to Giza"), and Giza is not square 39 on a 28 board.
+        /// </summary>
+        public int IndexOfClassicSquare(int classicIndex)
+        {
+            string name = BuildClassic40()[classicIndex].NameEn;
+            for (int i = 0; i < squares.Count; i++)
+                if (squares[i].NameEn == name) return i;
+            return GoIndex; // that place was dropped from this board size
         }
 
         /// <summary>Index of the GO square (always 0).</summary>

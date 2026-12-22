@@ -105,5 +105,19 @@ namespace BankAlHazz.Tests
             Assert.Equal(board.GetSquare(0).Index, board.GetSquare(40).Index);
             Assert.Equal(39, board.GetSquare(-1).Index);
         }
+    
+        [Theory]
+        [InlineData(28)]
+        [InlineData(32)]
+        [InlineData(40)]
+        public void CornersSitExactlyOnTheCorners(int size)
+        {
+            var b = new Board();
+            b.Build(size);
+            Assert.Equal(SquareType.Go, b.GetSquare(0).Type);
+            Assert.Equal(SquareType.JailJustVisiting, b.GetSquare(size / 4).Type);
+            Assert.Equal(SquareType.FreeParking, b.GetSquare(size / 2).Type);
+            Assert.Equal(SquareType.GoToJail, b.GetSquare(size * 3 / 4).Type);
+        }
     }
 }

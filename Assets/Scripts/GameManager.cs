@@ -40,6 +40,23 @@ namespace BankAlHazz
 
         public MatchRuleset Ruleset => ruleset;
 
+        /// <summary>Everything that happened, in order, for the UI to replay and remove.</summary>
+        public readonly Queue<GameEvent> Events = new Queue<GameEvent>();
+
+        /// <summary>
+        /// True when the UI drives the turn: the clocks still run, but the UI acts
+        /// on a timeout itself, so nothing happens in the middle of an animation.
+        /// </summary>
+        public bool ExternalTurnControl;
+
+        /// <summary>The match clock ran out; the match ends when this round does.</summary>
+        public bool TimeExpired { get; private set; }
+
+        /// <summary>May the current player roll now? True again after a double.</summary>
+        public bool CanRoll => MatchRunning && !turnRolled && !CurrentPlayer.IsBankrupt;
+
+        private int turnsThisRound;
+
         public float TurnTimerSeconds =>
             ruleset == MatchRuleset.Quick15 ? GameConfig.TurnTimerQuickSeconds
                                             : GameConfig.TurnTimerClassicSeconds;
@@ -83,6 +100,9 @@ namespace BankAlHazz
             MatchRunning = true;
             MatchOver = false;
             Winner = null;
+            TimeExpired = false;
+            turnsThisRound = 0;
+            Events.Clear();
 
             foreach (var p in Players)
             {
@@ -126,6 +146,9 @@ namespace BankAlHazz
             TurnTimeRemaining = TurnTimerSeconds;
         }
 
+        /// <summary>Give the current player a full turn clock (the UI calls this when it hands over control).</summary>
+        public void RestartTurnClock() => TurnTimeRemaining = TurnTimerSeconds;
+
         private void Update()
         {
             if (!MatchRunning || MatchOver) return;
@@ -135,9 +158,11 @@ namespace BankAlHazz
 
             if (MatchTimeRemaining <= 0f)
             {
-                EndMatchByTime();
-                return;
+                MatchTimeRemaining = 0f;
+                if (ExternalTurnControl) TimeExpired = true; // EndTurn closes the round
+                else { EndMatchByTime(); return; }
             }
+            if (ExternalTurnControl) return;
 
             if (TurnTimeRemaining <= 0f)
             {
@@ -155,32 +180,55 @@ namespace BankAlHazz
             turnRolled = true;
 
             bool thirdDoubles = dice.Roll();
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Dice, Player = CurrentPlayer, Die1 = dice.Die1, Die2 = dice.Die2 });
 
             if (CurrentPlayer.InJail)
             {
-                ResolveJailRoll(thirdDoubles);
+                ResolveJailRoll();
                 return;
             }
 
             if (thirdDoubles)
             {
                 SendToJail(CurrentPlayer);
-                EndTurn();
                 return;
             }
 
+            bool rolledDoubles = dice.IsDoubles;
             MoveCurrentPlayer(dice.Total);
 
-            // Doubles grant another roll (handled by the UI calling RollDice
-            // again); the turn only ends when the player ends it or fails.
-            if (!dice.IsDoubles) TurnTimeRemaining = TurnTimerSeconds;
+            // Doubles grant another roll, unless the move ended in Jail or in
+            // bankruptcy. RollDice never ends the turn: the player may still
+            // buy, build or mortgage first, then EndTurn is called.
+            if (rolledDoubles && !CurrentPlayer.InJail && !CurrentPlayer.IsBankrupt) turnRolled = false;
+            TurnTimeRemaining = TurnTimerSeconds;
         }
 
         private void MoveCurrentPlayer(int steps)
         {
+            int from = CurrentPlayer.Position;
             bool passedGo = CurrentPlayer.Move(steps, board.Size);
-            if (passedGo) bank.PayGoSalary(CurrentPlayer);
+            LogMove(CurrentPlayer, from, false);
+            if (passedGo) PaySalary(CurrentPlayer);
             ResolveLanding(CurrentPlayer, board.GetSquare(CurrentPlayer.Position), dice.Total);
+        }
+
+        private void LogMove(Player player, int from, bool backwards) =>
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Move, Player = player, From = from, To = player.Position, Backwards = backwards });
+
+        private void LogMoney(Player payer, Player receiver, int amount) =>
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Money, Player = payer, Other = receiver, Amount = amount });
+
+        private void PaySalary(Player player)
+        {
+            bank.PayGoSalary(player);
+            LogMoney(null, player, GameConfig.GoSalary);
+        }
+
+        private void Collect(Player player, int amount)
+        {
+            player.Receive(amount);
+            LogMoney(null, player, amount);
         }
 
         private void ResolveLanding(Player player, BoardSquare square, int diceTotal)
@@ -255,36 +303,31 @@ namespace BankAlHazz
             player.InJail = true;
             player.JailTurns = 0;
             dice.EndTurn();
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Jailed, Player = player, To = player.Position });
         }
 
-        private void ResolveJailRoll(bool thirdDoubles)
+        private void ResolveJailRoll()
         {
             var player = CurrentPlayer;
             player.JailTurns++;
 
             int maxTurns = QuickJail ? 1 : 3;
-            if (dice.IsDoubles)
+            bool doubles = dice.IsDoubles;
+            if (!doubles && player.JailTurns < maxTurns)
             {
-                // Doubles: move, no extra roll.
-                player.InJail = false;
-                player.JailTurns = 0;
-                MoveCurrentPlayer(dice.Total);
-                EndTurn();
+                // Still in jail; may pay or use a card before the next roll.
+                Events.Enqueue(new GameEvent { Kind = GameEventKind.StayInJail, Player = player });
+                return;
             }
-            else if (player.JailTurns >= maxTurns)
-            {
-                // Forced exit: pay the fine and move.
-                Charge(player, GameConfig.JailFine, null);
-                player.InJail = false;
-                player.JailTurns = 0;
-                MoveCurrentPlayer(dice.Total);
-                EndTurn();
-            }
-            else
-            {
-                // Still in jail; turn ends, player may pay or use a card next turn.
-                EndTurn();
-            }
+
+            // Out: by doubles for free, or by the forced fine on the last try.
+            // Either way turnRolled stays true, so doubles give no extra roll,
+            // but the player can still buy the property they land on.
+            if (!doubles && !Charge(player, GameConfig.JailFine, null)) return;
+            player.InJail = false;
+            player.JailTurns = 0;
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.LeftJail, Player = player });
+            MoveCurrentPlayer(dice.Total);
         }
 
         /// <summary>Pay the 50 EGP fine before rolling to leave jail.</summary>
@@ -292,6 +335,7 @@ namespace BankAlHazz
         {
             if (!CurrentPlayer.InJail || !CurrentPlayer.CanAfford(GameConfig.JailFine)) return false;
             CurrentPlayer.Pay(GameConfig.JailFine);
+            LogMoney(CurrentPlayer, null, GameConfig.JailFine);
             CurrentPlayer.InJail = false;
             CurrentPlayer.JailTurns = 0;
             return true;
@@ -313,12 +357,14 @@ namespace BankAlHazz
         private void ResolveChance(Player player)
         {
             var card = chanceDeck.Draw();
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Card, Player = player, IsChance = true, TextAr = card.TextAr, TextEn = card.TextEn });
             ApplyChanceCard(player, card);
         }
 
         private void ResolveCommunityChest(Player player)
         {
             var card = chestDeck.Draw();
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Card, Player = player, IsChance = false, TextAr = card.TextAr, TextEn = card.TextEn });
             ApplyCommunityChestCard(player, card);
         }
 
@@ -327,11 +373,13 @@ namespace BankAlHazz
             switch (card.Effect)
             {
                 case ChanceEffect.AdvanceToGo:
+                    int cardFrom = player.Position;
                     player.Position = board.GoIndex;
-                    bank.PayGoSalary(player);
+                    LogMove(player, cardFrom, false);
+                    PaySalary(player);
                     break;
                 case ChanceEffect.AdvanceToSquare:
-                    AdvancePlayerTo(player, card.Amount);
+                    AdvancePlayerTo(player, board.IndexOfClassicSquare(card.Amount));
                     break;
                 case ChanceEffect.AdvanceToNearestTransport:
                     AdvanceToNearest(player, SquareType.Transport);
@@ -340,21 +388,24 @@ namespace BankAlHazz
                     AdvanceToNearest(player, SquareType.Utility);
                     break;
                 case ChanceEffect.GoBackThree:
-                    player.Position = (player.Position - 3 + board.Size) % board.Size;
+                    int backFrom = player.Position;
+                    player.Move(-3, board.Size);
+                    LogMove(player, backFrom, true);
                     ResolveLanding(player, board.GetSquare(player.Position), dice.Total);
                     break;
                 case ChanceEffect.GoToJail:
                     SendToJail(player);
                     break;
                 case ChanceEffect.CollectMoney:
-                    player.Receive(card.Amount);
+                    Collect(player, card.Amount);
                     break;
                 case ChanceEffect.PayMoney:
                     Charge(player, card.Amount, null);
                     break;
                 case ChanceEffect.PayEachPlayer:
-                    foreach (var other in Players)
-                        if (other != player) { player.Pay(card.Amount); other.Receive(card.Amount); }
+                    // Through Charge, so nobody is left with negative cash.
+                    foreach (var other in new List<Player>(Players))
+                        if (other != player && !Charge(player, card.Amount, other)) break;
                     break;
                 case ChanceEffect.PayRepairs:
                     Charge(player, RepairCost(player, card.RepairPerHouse, card.RepairPerHotel), null);
@@ -370,21 +421,23 @@ namespace BankAlHazz
             switch (card.Effect)
             {
                 case CommunityChestEffect.AdvanceToGo:
+                    int cardFrom = player.Position;
                     player.Position = board.GoIndex;
-                    bank.PayGoSalary(player);
+                    LogMove(player, cardFrom, false);
+                    PaySalary(player);
                     break;
                 case CommunityChestEffect.GoToJail:
                     SendToJail(player);
                     break;
                 case CommunityChestEffect.CollectMoney:
-                    player.Receive(card.Amount);
+                    Collect(player, card.Amount);
                     break;
                 case CommunityChestEffect.PayMoney:
                     Charge(player, card.Amount, null);
                     break;
                 case CommunityChestEffect.CollectFromEachPlayer:
-                    foreach (var other in Players)
-                        if (other != player) { other.Pay(card.Amount); player.Receive(card.Amount); }
+                    foreach (var other in new List<Player>(Players))
+                        if (other != player) Charge(other, card.Amount, player);
                     break;
                 case CommunityChestEffect.PayRepairs:
                     Charge(player, RepairCost(player, card.RepairPerHouse, card.RepairPerHotel), null);
@@ -408,9 +461,11 @@ namespace BankAlHazz
 
         private void AdvancePlayerTo(Player player, int index)
         {
-            bool passedGo = index < player.Position;
+            int from = player.Position;
+            bool passedGo = index < from;
             player.Position = index;
-            if (passedGo) bank.PayGoSalary(player);
+            LogMove(player, from, false);
+            if (passedGo) PaySalary(player);
             ResolveLanding(player, board.GetSquare(index), dice.Total);
         }
 
@@ -441,6 +496,7 @@ namespace BankAlHazz
             {
                 debtor.Pay(amount);
                 creditor?.Receive(amount);
+                LogMoney(debtor, creditor, amount);
                 return true;
             }
 
@@ -451,6 +507,7 @@ namespace BankAlHazz
                 LiquidateToPay(debtor, amount);
                 debtor.Pay(amount);
                 creditor?.Receive(amount);
+                LogMoney(debtor, creditor, amount);
                 return true;
             }
 
@@ -477,6 +534,7 @@ namespace BankAlHazz
         private void DeclareBankruptcy(Player debtor, Player creditor)
         {
             debtor.IsBankrupt = true;
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Bankrupt, Player = debtor, Other = creditor });
 
             // Houses/hotels return to the Bank for half their cost.
             foreach (var group in System.Enum.GetValues(typeof(PropertyGroup)))
@@ -502,13 +560,15 @@ namespace BankAlHazz
             }
             else
             {
-                // Owed to the Bank: the Bank auctions the properties.
+                // Owed to the Bank. The rules say the Bank auctions these one by
+                // one; Auction holds a single lot, so starting several would lose
+                // all but the last. They go back on the board unowned instead.
                 debtor.Cash = 0;
                 foreach (var p in new List<Property>(debtor.Properties))
                 {
                     debtor.Properties.Remove(p);
                     p.Owner = null;
-                    auction.StartAuction(p, Players);
+                    p.IsMortgaged = false;
                 }
             }
             debtor.GetOutOfJailFreeCards = 0;
@@ -527,6 +587,10 @@ namespace BankAlHazz
             CheckForWinner();
         }
 
+        /// <summary>A street may be mortgaged only when its whole group has no buildings.</summary>
+        public bool GroupHasNoBuildings(PropertyGroup group) =>
+            board.PropertiesInGroup(group).All(p => p.Houses == 0 && !p.HasHotel);
+
         /// <summary>Open a trade offer from the current player (UI entry point).</summary>
         public bool ProposeTrade(TradeOffer fromCurrent, TradeOffer fromOther)
         {
@@ -542,6 +606,12 @@ namespace BankAlHazz
             turnRolled = false;
 
             if (Players.Count == 0) return;
+            turnsThisRound++;
+            if (turnsThisRound >= Players.Count)
+            {
+                turnsThisRound = 0;
+                if (TimeExpired) { FinishRoundThenValue(); return; }
+            }
             currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
             CurrentPlayer = Players[currentPlayerIndex];
             BeginTurn();

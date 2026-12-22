@@ -21,11 +21,11 @@ namespace BankAlHazz
         private Bank bank;
         private System.Random rng = new System.Random();
 
-        private void Awake()
+        public void Initialize(GameManager manager, Board boardToUse, Bank bankToUse)
         {
-            gameManager = FindObjectOfType<GameManager>();
-            board = FindObjectOfType<Board>();
-            bank = FindObjectOfType<Bank>();
+            gameManager = manager;
+            board = boardToUse;
+            bank = bankToUse;
         }
 
         /// <summary>Decide whether to buy the property the AI just landed on.</summary>
@@ -74,16 +74,10 @@ namespace BankAlHazz
                 if (!ai.OwnsFullSet(board, g)) continue;
                 foreach (var p in board.PropertiesInGroup(g))
                 {
-                    int hotels = gameManager.HousesForHotel;
-                    if (!p.HasHotel && p.Houses < GameConfig.MaxHousesPerProperty)
-                    {
-                        string buildReason;
-                        if (bank.CanBuildHouse(ai, p, out buildReason)) bank.BuildHouse(ai, p);
-                    }
-                    else if (!p.HasHotel && p.Houses >= hotels)
-                    {
-                        bank.BuildHotel(ai, p, hotels);
-                    }
+                    // Keep enough cash to survive the next rent.
+                    if (ai.Cash - p.HouseCost < 200) continue;
+                    if (bank.BuildHotel(ai, p, gameManager.HousesForHotel)) continue;
+                    bank.BuildHouse(ai, p);
                 }
             }
         }
