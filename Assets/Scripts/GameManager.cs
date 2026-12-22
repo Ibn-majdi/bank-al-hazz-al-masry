@@ -53,6 +53,24 @@ namespace BankAlHazz
 
         // ---- Setup -------------------------------------------------------
 
+        /// <summary>
+        /// Wire the match up explicitly, without a Unity scene. Used by tests
+        /// and, later, by the authoritative host, which owns the true state and
+        /// has no Inspector to drag references into.
+        /// </summary>
+        public void Initialize(Board boardToUse, Bank bankToUse, Dice diceToUse,
+            ChanceDeck chance, CommunityChestDeck chest, Auction auctionToUse, Trade tradeToUse)
+        {
+            board = boardToUse;
+            bank = bankToUse;
+            dice = diceToUse;
+            chanceDeck = chance;
+            chestDeck = chest;
+            auction = auctionToUse;
+            trade = tradeToUse;
+            bank.Initialize(boardToUse);
+        }
+
         public void StartMatch(List<Player> players, int matchLengthMinutes, int boardSize)
         {
             Players = players.Where(p => !p.IsBankerSeat).ToList();
@@ -495,7 +513,17 @@ namespace BankAlHazz
             }
             debtor.GetOutOfJailFreeCards = 0;
 
+            // Removing a player shifts every later index in the list down by
+            // one. Without correcting the turn cursor, the player sitting after
+            // the bankrupt one silently loses a turn and the one before plays
+            // twice. Covers both "a player before the cursor left" and "the
+            // player holding the turn went bankrupt" (then the cursor must step
+            // back so the next EndTurn lands on their successor, not past them).
+            int removedIndex = Players.IndexOf(debtor);
             Players.Remove(debtor);
+            if (removedIndex >= 0 && removedIndex <= currentPlayerIndex)
+                currentPlayerIndex--;
+
             CheckForWinner();
         }
 

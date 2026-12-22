@@ -113,13 +113,20 @@ namespace BankAlHazz
             property.HasHotel = false;
         }
 
-        /// <summary>Move forward N squares, wrapping around the board.</summary>
-        /// <returns>True if the move passed GO.</returns>
+        /// <summary>
+        /// Move N squares, wrapping around the board. Steps may be NEGATIVE:
+        /// the Chance deck has a "Go Back 3 Spaces" card (GAME_DESIGN §4.5).
+        /// </summary>
+        /// <returns>True if the move passed or landed on GO (forward only).</returns>
         public bool Move(int steps, int boardSize)
         {
-            int old = Position;
-            Position = (Position + steps) % boardSize;
-            return Position < old; // wrapped past GO
+            int destination = Position + steps;
+            // C# keeps the sign of the dividend, so a plain % puts a backwards
+            // move on a negative square, which indexes off the board.
+            Position = ((destination % boardSize) + boardSize) % boardSize;
+            // Only forward movement collects the GO salary; moving backwards
+            // across GO pays nothing.
+            return steps > 0 && destination >= boardSize;
         }
     }
 }

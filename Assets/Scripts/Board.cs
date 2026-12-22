@@ -66,12 +66,25 @@ namespace BankAlHazz
                 return;
             }
 
-            // Smaller boards: drop whole colour groups, keep 4 corners,
-            // transports, utilities and 2 Chance + 2 Community Chest spaces.
+            // Smaller boards: drop WHOLE colour groups only (GAME_DESIGN §4.2),
+            // keeping the 4 corners, all 4 transports, both utilities, both
+            // taxes and all 6 card squares. The classic group sizes are
+            // Brown 2, LightBlue 3, Pink 3, Orange 3, Red 3, Yellow 3,
+            // Green 3, DarkBlue 2 — so the arithmetic only works for a few
+            // combinations:
+            //   32 squares = 40 - 8  -> Brown(2) + LightBlue(3) + Pink(3)
+            //   28 squares = 40 - 12 -> LightBlue(3) + Pink(3) + Orange(3) + Red(3)
+            // Both keep Dark Blue (Cairo / Giza, the headline squares) and both
+            // keep an intact price ladder.
+            //
+            // WHICH groups to drop is a BALANCE decision, not a rule: §4.2 says
+            // these boards "must be playtested". Treat this table as placeholder
+            // data, like the governorate names — swap it, keep the arithmetic.
             var dropGroups = size == 32
-                ? new HashSet<PropertyGroup> { PropertyGroup.Brown, PropertyGroup.LightBlue }
+                ? new HashSet<PropertyGroup>
+                    { PropertyGroup.Brown, PropertyGroup.LightBlue, PropertyGroup.Pink }
                 : new HashSet<PropertyGroup>
-                    { PropertyGroup.Brown, PropertyGroup.LightBlue, PropertyGroup.Pink, PropertyGroup.Orange };
+                    { PropertyGroup.LightBlue, PropertyGroup.Pink, PropertyGroup.Orange, PropertyGroup.Red };
 
             var kept = new List<BoardSquare>();
             foreach (var sq in full)
@@ -84,6 +97,14 @@ namespace BankAlHazz
             // Re-index after removal so movement stays contiguous.
             for (int i = 0; i < kept.Count; i++)
                 kept[i].Index = i;
+
+            // A board called "32 squares" must have 32 squares. Fail loudly
+            // rather than hand back a board of the wrong length: every movement
+            // calculation, and the starting-cash scaling, is derived from Size.
+            if (kept.Count != size)
+                throw new System.InvalidOperationException(
+                    $"Board composition for size {size} produced {kept.Count} squares. " +
+                    "Adjust the dropped colour groups so the arithmetic matches.");
 
             squares.AddRange(kept);
         }

@@ -1,0 +1,52 @@
+name: Rules Tests
+
+# Unit tests for the game-rules layer (board, bank, rent, movement, turn order).
+#
+# These run on EVERY push and pull request and need NO Unity licence and no
+# secrets: the rules are plain C# and are compiled against a small UnityEngine
+# shim in Tests/UnityShim.cs. This is the only check that can go green before
+# UNITY_LICENSE is configured (see SETUP.md), so it is the project's safety net
+# until APK builds are possible.
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'Assets/Scripts/**'
+      - 'Tests/**'
+      - '.github/workflows/rules-tests.yml'
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Rules unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore Tests/BankAlHazz.Tests.csproj
+
+      - name: Test
+        run: >-
+          dotnet test Tests/BankAlHazz.Tests.csproj
+          --no-restore
+          --logger "console;verbosity=normal"
+          --logger "trx;LogFileName=rules-tests.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rules-test-results
+          path: TestResults
+          retention-days: 14

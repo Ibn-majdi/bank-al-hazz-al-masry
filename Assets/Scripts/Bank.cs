@@ -22,6 +22,15 @@ namespace BankAlHazz
             if (board == null) board = FindObjectOfType<Board>();
         }
 
+        /// <summary>
+        /// Wire the Bank to a board explicitly. Used by tests and, later, by the
+        /// authoritative host, which builds the match without a Unity scene.
+        /// </summary>
+        public void Initialize(Board boardToUse)
+        {
+            board = boardToUse;
+        }
+
         /// <summary>Pay GO salary (200 EGP) when a player passes or lands on GO.</summary>
         public void PayGoSalary(Player player)
         {
@@ -144,7 +153,10 @@ namespace BankAlHazz
                 {
                     gained += p.HouseCost / 2;
                     HotelsRemaining++;
-                    HousesRemaining += GameConfig.MaxHousesPerProperty;
+                    // The 4 houses a hotel swallowed went back to the Bank when
+                    // the HOTEL was built (see BuildHotel). Returning them again
+                    // here would mint houses the Bank does not own and break the
+                    // finite 32-house supply that makes building auctions matter.
                     p.HasHotel = false;
                 }
                 gained += p.Houses * (p.HouseCost / 2);
