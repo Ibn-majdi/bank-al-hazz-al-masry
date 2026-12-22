@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests for the Bank Al-Hazz rules layer.
+
+    This project lives outside Assets/ so Unity ignores it completely. It
+    compiles the REAL gameplay scripts from Assets/Scripts (linked, not copied —
+    there is exactly one copy of the rules) against the small UnityEngine shim
+    in UnityShim.cs.
+
+    Run with:  dotnet test Tests/BankAlHazz.Tests.csproj
+    No Unity Editor and no Unity licence are needed.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>BankAlHazz.Tests</AssemblyName>
+    <RootNamespace>BankAlHazz.Tests</RootNamespace>
+    <!-- The gameplay scripts are written for Unity's C# profile; don't fail on
+         their style warnings, only on real errors. -->
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The real game code under test. -->
+    <Compile Include="../Assets/Scripts/**/*.cs" LinkBase="GameCode" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+
+</Project>

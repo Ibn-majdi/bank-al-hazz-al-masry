@@ -71,3 +71,6 @@ crashlytics-build.properties
 # .NET build output from the rules test project (Tests/)
 Tests/bin/
 Tests/obj/
+# ...but the test project file itself is hand-written and MUST be committed.
+# The "*.csproj" rule above exists for the ones Unity generates, not this one.
+!Tests/BankAlHazz.Tests.csproj
