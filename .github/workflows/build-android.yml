@@ -33,6 +33,11 @@ jobs:
         with:
           unityVersion: 6000.6.10f1
           targetPlatform: Android
+          # unity-builder@v4 asks Docker Hub for the "-3" image revision, but
+          # GameCI only published "-4" images for 6000.6.10f1, so the default
+          # tag 404s. Pin the tag that actually exists. Verified against the
+          # unityci/editor tag list on Docker Hub, 22 Dec 2026.
+          customImage: unityci/editor:ubuntu-6000.6.10f1-android-4
           androidExportType: androidPackage
           buildName: bank-al-hazz
           allowDirtyBuild: true
