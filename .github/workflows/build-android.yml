@@ -16,6 +16,25 @@ jobs:
         with:
           fetch-depth: 0
 
+      # A line break pasted along with the email makes Unity refuse the login
+      # (HTTP 400) after ten minutes of retries. Clean it, or stop at once.
+      # Prints only facts about the secret, never the secret.
+      - name: Check Unity sign-in details
+        env:
+          RAW_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          RAW_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          EMAIL=$(printf '%s' "$RAW_EMAIL" | tr -d '[:space:]')
+          echo "::add-mask::$EMAIL"
+          [ "$EMAIL" = "$RAW_EMAIL" ] && echo "Email: no stray spaces" || echo "Email: had stray spaces or line breaks (removed)"
+          [ -n "$RAW_PASSWORD" ] || { echo "::error::UNITY_PASSWORD is empty"; exit 1; }
+          TRIMMED=$(printf '%s' "$RAW_PASSWORD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          [ "$TRIMMED" = "$RAW_PASSWORD" ] && echo "Password: no spaces at the ends" || echo "::warning::UNITY_PASSWORD starts or ends with a space or line break"
+          if ! printf '%s' "$EMAIL" | grep -Eq '^[^@]+@[^@]+\.[^@]+$'; then
+            echo "::error::UNITY_EMAIL is not a single email address"; exit 1
+          fi
+          echo "UNITY_EMAIL_CLEAN=$EMAIL" >> "$GITHUB_ENV"
+
       - name: Cache Library
         uses: actions/cache@v4
         with:
@@ -28,7 +47,7 @@ jobs:
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_EMAIL: ${{ env.UNITY_EMAIL_CLEAN }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           unityVersion: 6000.6.10f1
