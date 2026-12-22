@@ -43,3 +43,15 @@ jobs:
           name: bank-al-hazz-apk
           path: build/Android
           retention-days: 14
+
+      # A Unity Personal licence allows only a limited number of concurrent
+      # activations. Hand the seat back after every run, or a later build can
+      # fail saying the licence is already in use. Runs even when the build
+      # fails, and never fails the job itself.
+      - name: Return the Unity licence
+        if: always()
+        continue-on-error: true
+        uses: game-ci/unity-return-license@v2
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
