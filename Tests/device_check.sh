@@ -1,0 +1,31 @@
+#!/bin/bash
+# Runs inside .github/workflows/device-check.yml. Taps match the 1080x1920 layout.
+APK=$(find apk -name '*.apk' | head -1); APP=com.ibnmajdi.bankalhazz; mkdir -p shots
+ls -la "$APK"
+AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+"$AAPT" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell wm size 1080x1920; adb shell wm density 420
+adb install -r "$APK" || exit 1
+adb logcat -c
+adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null
+shot() {
+  adb exec-out screencap -p > shots/$1.png
+  python3 -c "
+import base64,io,sys
+from PIL import Image
+i=Image.open('shots/$1.png').convert('RGB');print('size',i.size);i.thumbnail((540,1200));b=io.BytesIO();i.save(b,'JPEG',quality=72)
+s=base64.b64encode(b.getvalue()).decode()
+print('SHOT-BEGIN $1');[print('S:'+s[k:k+4000]) for k in range(0,len(s),4000)];print('SHOT-END')"
+}
+tap() { adb shell input tap $1 $2; }
+sleep 45; shot 1-menu
+tap 710 1720; sleep 12; shot 2-table          # start
+tap 540 1657; sleep 3; shot 3-dice            # roll
+sleep 9; shot 4-landed
+tap 760 1390; sleep 4; shot 5-paying          # buy, if offered
+sleep 10; shot 6-after
+tap 540 1657; sleep 25; shot 7-computer       # end turn
+echo "alive: $(adb shell pidof $APP)"
+adb logcat -d | grep -E " Unity |AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
+adb shell pidof $APP >/dev/null

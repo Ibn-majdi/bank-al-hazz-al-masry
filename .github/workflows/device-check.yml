@@ -1,0 +1,49 @@
+name: Try the APK on a virtual phone
+
+# Installs an APK from a "Build Android APK" run on an Android emulator, plays
+# the first turn by tapping, and prints crash lines plus small screenshots
+# (base64 JPEG between SHOT markers) in the log.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id of the build to try
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bank-al-hazz-apk
+          path: apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet --break-system-packages pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash Tests/device_check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-screenshots
+          path: shots
+          if-no-files-found: ignore
