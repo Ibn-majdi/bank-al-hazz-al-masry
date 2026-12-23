@@ -48,6 +48,7 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
+  - component: {fileID: 5}
   - component: {fileID: 4}
   m_Layer: 0
   m_Name: Main Camera
@@ -62,6 +63,7 @@ Camera:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3}
   serializedVersion: 2
   m_Enabled: 1
   m_ClearFlags: 1
