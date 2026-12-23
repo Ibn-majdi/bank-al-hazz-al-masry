@@ -179,9 +179,13 @@ namespace BankAlHazz.UI
         public static float InOut(float t) => t < .5f ? 4 * t * t * t : 1 - Mathf.Pow(-2 * t + 2, 3) / 2;
         public static float OutBack(float t) { float u = t - 1; return 1 + 2.4f * u * u * u + 1.4f * u * u; }
 
+        /// <summary>Skip all motion: used to catch up with an online match.</summary>
+        public static bool Fast;
+
         /// <summary>Drive step(0..1) for a time. Always finishes on exactly 1.</summary>
         public static IEnumerator Tween(float seconds, Func<float, float> ease, Action<float> step)
         {
+            if (Fast) seconds = 0;
             for (float t = 0; t < seconds; t += Time.deltaTime)
             {
                 step(ease(t / seconds));
@@ -192,7 +196,7 @@ namespace BankAlHazz.UI
 
         public static IEnumerator Wait(float seconds)
         {
-            for (float t = 0; t < seconds; t += Time.deltaTime) yield return null;
+            for (float t = 0; t < seconds && !Fast; t += Time.deltaTime) yield return null;
         }
 
         public static IEnumerator PopIn(RectTransform rt) =>

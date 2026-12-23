@@ -1,0 +1,129 @@
+// Plays online matches with several phones in one process, each with its own
+// screen, pressing random buttons on all of them. They must agree at the end.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BankAlHazz;
+using BankAlHazz.UI;
+using UnityEngine;
+using UnityEngine.UI;
+
+static class OnlineRun
+{
+    class Phone
+    {
+        public LoopbackCloud.Phone Net; public RoomSession Room; public RectTransform Root; public int Idle, Reading, FastForwards; public bool Gone;
+        public MatchScreen Screen => World.Active(new Transform[] { Root }).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().FirstOrDefault();
+        public T Field<T>(string n) => (T)typeof(MatchScreen).GetField(n, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(Screen);
+        public GameManager Game => Screen.GetComponent<GameManager>();
+        public Transform Find(string n) => World.Active(new Transform[] { Root }).LastOrDefault(t => t.gameObject.name == n);
+        public bool Over => Find("icon_trophy") != null && Find("icon_trophy").parent.gameObject.name == "body";
+    }
+
+    /// <summary>All characters through every movement, 12 pictures a second, to judge how alive they look.</summary>
+    public static void Poses(Action<string> shot)
+    {
+        App.Instance.ShowMenu(); World.Frame();
+        var app = World.Active(World.Roots).First(t => t.gameObject.name == "SafeArea");
+        foreach (var k in app.kids) k.gameObject.SetActive(false);
+        var root = Ui.Fill(app, "poses"); Ui.Paint(root, "ui_glow", UITheme.Primary50).sprite = null;
+        var figures = Enumerable.Range(0, 4).Select(i => LiveFigure.Bust(root, MenuScreen.Avatars[i], 270 - i % 2 * 540, -240 - i / 2 * 560, 480)).ToList();
+        var window = Ui.Node(root, "window", 0, 620, 1080, 680); window.gameObject.AddComponent<RectMask2D>();
+        var room = Ui.Node(window, "room", 330, -260, 1920, 1280); Ui.Img(room, "board_scene_concept", 0, 0, 1920, 1280); var banker = LiveFigure.Banker(room, 1.25f);
+        for (int f = 0; f < 180; f++)
+        {
+            if (f == 20) { figures.ForEach(x => x.Wave()); banker.Nod(); banker.Wave(); banker.Talk(2); figures.ForEach(x => x.Talk(2)); }
+            if (f == 80) figures.ForEach(x => x.Cheer());
+            if (f == 130) figures.ForEach(x => x.Sulk());
+            World.Frame();
+            if (f % 2 == 0) shot("p" + f.ToString("000"));
+        }
+    }
+
+    public static void Go(string story, System.Random rng, Action<string> shot)
+    {
+        var cloud = new LoopbackCloud(rng.Next()) { FailureRate = story == "badnet" ? .25f : 0 };
+        var names = new[] { "أحمد", "منى", "Omar", "سارة" };
+        int count = story == "two" || story == "rejoin" ? 2 : story == "badnet" ? 3 : 4;
+        var phones = Enumerable.Range(0, count).Select(i => new Phone { Net = cloud.Connect("p" + i) }).ToList();
+
+        void Frame() { World.Frame(); cloud.Tick(Time.deltaTime); foreach (var p in phones) if (!p.Gone && p.Room != App.Instance.Room) p.Room?.Tick(Time.deltaTime); }
+        void Until(Func<bool> done, string what) { for (int i = 0; !done(); i++) { Frame(); if (i > 4000) throw new Exception("Waited too long: " + what); } }
+        void Press(Transform root, string label)
+        {
+            var b = World.Active(new[] { root }).Last(t => t.gameObject.GetComponent<Button>() != null && t.kids.Any(k => k.gameObject.GetComponent<Text>()?.text == ArabicShaper.Shape(Localization.Get(label))));
+            b.gameObject.GetComponent<Button>().onClick.go(); Frame();
+        }
+        Transform app = World.Active(World.Roots).First(t => t.gameObject.name == "SafeArea");
+
+        // the first phone goes through the real screens
+        App.Instance.Service = phones[0].Net;
+        App.Instance.ShowOnline(); Frame(); Frame();
+        Press(app, "create_room"); if (App.Instance.Room != null) throw new Exception("A room without a name");
+        World.Active(new[] { app }).First(t => t.gameObject.GetComponent<Button>() != null && ((RectTransform)t).rect.width > 860 && ((RectTransform)t).rect.width < 880).gameObject.GetComponent<Button>().onClick.go(); Frame(); Frame();
+        for (int i = 0; i < 26; i++) Frame();
+        shot("20-online");
+        void Create() { if (World.Active(new[] { app }).Any(t => t.gameObject.GetComponent<Text>()?.text == ArabicShaper.Shape(Localization.Get("create_room")))) Press(app, "create_room"); }
+        for (int i = 0; App.Instance.Room == null; i++) { if (i % 60 == 0) Create(); Frame(); if (i > 3000) throw new Exception("No room"); }
+        phones[0].Room = App.Instance.Room;
+        for (int i = 0; i < 40; i++) Frame();
+        shot("21-room-alone");
+        for (int i = 1; i < count; i++)
+        {
+            var p = phones[i];
+            while (p.Room == null) { bool back = false; RoomSession.Join(p.Net, phones[0].Room.Code.ToLower(), names[i], MenuScreen.Avatars[i], (r, e) => { p.Room = r; back = true; }); Until(() => back, "join"); if (p.Room == null && cloud.Room(phones[0].Room.Code).Member("p" + i) != null) { back = false; RoomSession.Return(p.Net, "id0", (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); } }
+        }
+        Until(() => phones[0].Room.Members.Count == count, "everyone in the room");
+        phones[0].Room.Set("minutes", 15); if (count < 4) phones[0].Room.Set("ai", 1);
+        for (int i = 0; i < 60; i++) Frame();
+        shot("22-room-full");
+        App.Instance.Room = phones[1].Room; App.Instance.ShowOnline(); for (int i = 0; i < 30; i++) Frame(); shot("23-room-guest");
+
+        // the match: each phone gets a screen of its own
+        App.Instance.Room = null; App.Instance.ShowMenu();
+        phones[0].Room.StartMatch(MenuScreen.Avatars);
+        void Open(Phone p) { Until(() => p.Room.MatchWaiting, "the match"); p.Room.OpenMatch(); p.Root = Ui.Fill(app, "phone"); p.Root.gameObject.AddComponent<MatchScreen>().Link = p.Room; Frame(); }
+        foreach (var p in phones) Open(p);
+        app.kids[0].gameObject.SetActive(false); // the menu under them
+
+        int frame = 0; bool changed = false, returned = false; int awayAt = 0; string dropped = "";
+        for (; phones.Any(p => !p.Gone && !p.Over); frame++)
+        {
+            if (frame > 200000) throw new Exception("The match never ended");
+            Frame();
+            if (frame == 900) { foreach (var p in phones) p.Root.gameObject.SetActive(p == phones[1]); shot("24-guest-match"); foreach (var p in phones) p.Root.gameObject.SetActive(true); }
+            if (!changed && frame > 6000)
+            {
+                changed = true; awayAt = frame;
+                if (story == "hostleaves") { phones[0].Room.Leave(); UnityEngine.Object.Destroy(phones[0].Root.gameObject); phones[0].Gone = true; dropped = "host left"; }
+                if (story is "rejoin" or "badnet") { var p = phones[1]; p.Net.Offline = true; UnityEngine.Object.Destroy(p.Root.gameObject); p.Gone = true; dropped = "guest lost"; }
+                if (story == "hostrejoin") { var p = phones[0]; p.Net.Offline = true; UnityEngine.Object.Destroy(p.Root.gameObject); p.Gone = true; dropped = "host lost"; }
+            }
+            if (changed && !returned && frame == awayAt + 1100 && story is "hostrejoin" or "hostleaves" && frame == awayAt + 1100) { foreach (var q in phones.Skip(2)) if (!q.Gone) q.Root.gameObject.SetActive(false); shot("25-host-gone"); foreach (var q in phones) if (!q.Gone) q.Root.gameObject.SetActive(true); }
+            if (changed && !returned && frame > awayAt + 2500 && story is "rejoin" or "badnet" or "hostrejoin" && changed && !returned && frame > awayAt + 2500)
+            {
+                var p = phones[story == "hostrejoin" ? 0 : 1]; returned = true; p.Net.Offline = false; p.Room = null;
+                while (p.Room == null) { bool back = false; RoomSession.Return(p.Net, "id0", (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); }
+                p.Gone = false; Open(p); Frame();
+            }
+            foreach (var p in phones)
+            {
+                if (p.Gone || p.Over || p.Screen == null) continue;
+                foreach (var q in p.Game.Players) if (q.Cash < 0) throw new Exception("Negative cash");
+                bool card = p.Find("tap") != null, asking = p.Field<bool>("choiceOpen") && p.Room.Behind == 0;
+                if (!asking || ++p.Idle < 15) continue;
+                p.Idle = 0;
+                var top = p.Find("dialog");
+                var pool = World.Active(new[] { top ?? p.Find("panel") }).Where(t => t.gameObject.GetComponent<Button>() != null && t.gameObject.name != "tile").ToList();
+                if (top == null && rng.Next(6) > 0) pool = pool.Take(pool.Count - 2).ToList();
+                if (pool.Count > 0) pool[rng.Next(pool.Count)].gameObject.GetComponent<Button>().onClick.go();
+            }
+        }
+        var here = phones.Where(p => !p.Gone).ToList();
+        var ends = here.Select(p => p.Game.Fingerprint() + "/" + p.Game.Winner.SeatIndex + "/" + string.Join(",", p.Game.Players.Select(q => q.NetWorth()))).Distinct().ToList();
+        if (ends.Count != 1) throw new Exception("The phones disagree: " + string.Join(" | ", ends));
+        foreach (var p in phones) p.Root?.gameObject.SetActive(p == here.Last()); shot("26-online-winner");
+        Console.WriteLine($"ok online {story} {dropped}: {count} phones, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
+    }
+}

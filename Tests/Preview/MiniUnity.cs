@@ -18,6 +18,7 @@ namespace UnityEngine
         public static Vector2 operator +(Vector2 a, Vector2 b) => new Vector2(a.x + b.x, a.y + b.y);
         public static Vector2 operator -(Vector2 a, Vector2 b) => new Vector2(a.x - b.x, a.y - b.y);
         public static Vector2 operator *(Vector2 a, float k) => new Vector2(a.x * k, a.y * k);
+        public static implicit operator Vector2(Vector3 v) => new Vector2(v.x, v.y);
         public static Vector2 LerpUnclamped(Vector2 a, Vector2 b, float k) => a + (b - a) * k;
     }
     public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } }
@@ -41,7 +42,7 @@ namespace UnityEngine
         public static float MoveTowards(float a, float b, float d) => Math.Abs(b - a) <= d ? b : a + Math.Sign(b - a) * d;
     }
     public static class Random { public static System.Random Rng = new System.Random(1); public static int Range(int a, int b) => Rng.Next(a, b); }
-    public static class Time { public static float deltaTime = 1 / 30f; }
+    public static class Time { public static float deltaTime = 1 / 30f, realtimeSinceStartup; }
     public static class Debug { public static void Log(object o) { } public static void LogWarning(object o) { } public static void LogError(object o) => throw new Exception(o.ToString()); }
     [AttributeUsage(AttributeTargets.All)] public class SerializeField : Attribute { }
     [AttributeUsage(AttributeTargets.All)] public class HeaderAttribute : Attribute { public HeaderAttribute(string s) { } }
@@ -94,7 +95,7 @@ namespace UnityEngine
         public Vector2 Size { get { if (parent is not RectTransform p) return World.Screen; var s = p.Size; return new Vector2((anchorMax.x - anchorMin.x) * s.x + sizeDelta.x, (anchorMax.y - anchorMin.y) * s.y + sizeDelta.y); } }
         public Rect rect { get { var s = Size; return new Rect(-s.x / 2, -s.y / 2, s.x, s.y); } }
     }
-    public class Sprite : Object { public string name; public float border; }
+    public class Sprite : Object { public Texture texture; public string name; public float border; }
     public class Font : Object { public string name; }
     public static class Resources
     {
@@ -103,7 +104,7 @@ namespace UnityEngine
             if (!File.Exists($"{World.Repo}/Assets/Resources/{path}.{(typeof(T) == typeof(Font) ? "ttf" : "png")}")) return null;
             string n = path.Split('/').Last();
             if (typeof(T) == typeof(Font)) return (T)(Object)new Font { name = n };
-            return (T)(Object)new Sprite { name = n, border = n == "ui_pill" ? 56 : n == "ui_card" ? 32 : n == "ui_tile" ? 8 : n == "ui_shadow" ? 64 : 0 };
+            return (T)(Object)new Sprite { texture = new Texture(), name = n, border = n == "ui_pill" ? 56 : n == "ui_card" ? 32 : n == "ui_tile" ? 8 : n == "ui_shadow" ? 64 : 0 };
         }
     }
     public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int rate, bool stream) => new AudioClip(); public void SetData(float[] d, int o) { } }
@@ -111,6 +112,21 @@ namespace UnityEngine
     public class AudioListener : Behaviour { }
     public enum CameraClearFlags { SolidColor }
     public class Camera : Behaviour { public static Camera main; public Camera() { main = this; } public CameraClearFlags clearFlags; public Color backgroundColor; }
+    public enum TouchScreenKeyboardType { Default, ASCIICapable }
+    public class TouchScreenKeyboard
+    {
+        public enum Status { Visible, Done } public Status status = Status.Done; public string text; public static string Typed = "منى";
+        public static TouchScreenKeyboard Open(string t, TouchScreenKeyboardType k, bool a, bool b, bool c, bool d, string e, int n) => new TouchScreenKeyboard { text = Typed };
+    }
+    public static class PlayerPrefs
+    {
+        static readonly Dictionary<string, object> Kept = new();
+        public static string GetString(string k, string d) => Kept.TryGetValue(k, out var v) ? (string)v : d; public static void SetString(string k, string v) => Kept[k] = v;
+        public static int GetInt(string k, int d) => Kept.TryGetValue(k, out var v) ? (int)v : d; public static void SetInt(string k, int v) => Kept[k] = v;
+        public static void DeleteKey(string k) => Kept.Remove(k); public static void Save() { }
+    }
+    public static class GUIUtility { public static string systemCopyBuffer; }
+    public class Texture : Object { }
     public static class Application { public static int targetFrameRate; }
     public static class SleepTimeout { public const int NeverSleep = -1; }
     public static class Screen { public static int sleepTimeout; public static int width => (int)World.Screen.x; public static int height => (int)World.Screen.y; public static Rect safeArea => new Rect(0, 0, width, height); }
@@ -173,9 +189,19 @@ namespace UnityEngine
         }
         private static void Kill(GameObject g)
         {
-            g.dead = true; foreach (var p in g.parts) p.dead = true; g.transform.parent?.kids.Remove(g.transform); Roots.Remove(g.transform);
+            g.dead = true; foreach (var p in g.parts) { p.dead = true; Call(p, "OnDestroy"); } g.transform.parent?.kids.Remove(g.transform); Roots.Remove(g.transform);
             foreach (var k in g.transform.kids.ToList()) Kill(k.gameObject);
         }
+    }
+}
+
+namespace UnityEngine.Networking
+{
+    public class DownloadHandler { public string text = ""; } public class DownloadHandlerBuffer : DownloadHandler { } public class UploadHandlerRaw { public UploadHandlerRaw(byte[] b) { } }
+    public class UnityWebRequest : IDisposable
+    {
+        public DownloadHandler downloadHandler; public UploadHandlerRaw uploadHandler; public int timeout; public long responseCode;
+        public UnityWebRequest(string url, string method) { } public void SetRequestHeader(string k, string v) { } public object SendWebRequest() => null; public void Dispose() { }
     }
 }
 
@@ -190,7 +216,13 @@ namespace UnityEngine.EventSystems
 
 namespace UnityEngine.UI
 {
-    public class Graphic : Behaviour { public Color color = Color.white; public bool raycastTarget = true; public RectTransform rectTransform => (RectTransform)transform; }
+    public class Graphic : MonoBehaviour { public Color color = Color.white; public bool raycastTarget = true; public RectTransform rectTransform => (RectTransform)transform; }
+    public class VertexHelper
+    {
+        public readonly List<(Vector3 p, float a, Vector2 uv)> verts = new(); public readonly List<int> tris = new();
+        public void Clear() { verts.Clear(); tris.Clear(); } public void AddVert(Vector3 p, Color c, Vector2 uv) => verts.Add((p, c.a, uv)); public void AddTriangle(int a, int b, int c) { tris.Add(a); tris.Add(b); tris.Add(c); }
+    }
+    public class MaskableGraphic : Graphic { public virtual Texture mainTexture => null; public void SetVerticesDirty() { } protected virtual void OnPopulateMesh(VertexHelper vh) { } }
     public class Image : Graphic { public enum Type { Simple, Sliced } public Sprite sprite; public Type type; public float pixelsPerUnitMultiplier = 1; public bool preserveAspect; }
     public class Text : Graphic
     {

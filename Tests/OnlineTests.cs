@@ -1,0 +1,243 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Xunit;
+
+namespace BankAlHazz.Tests
+{
+    public class OnlineTests
+    {
+        private static readonly string[] Avatars = { "a", "b", "c", "d" };
+
+        private readonly LoopbackCloud cloud = new LoopbackCloud(7);
+        private readonly List<RoomSession> rooms = new List<RoomSession>();
+
+        private void Run(float seconds) { for (float t = 0; t < seconds; t += .1f) { cloud.Tick(.1f); foreach (var r in rooms.ToList()) r.Tick(.1f); } }
+
+        private RoomSession Create(LoopbackCloud.Phone phone)
+        {
+            RoomSession room = null;
+            RoomSession.Create(phone, "منى", "b", (r, e) => room = r);
+            Run(1);
+            rooms.Add(room);
+            return room;
+        }
+
+        private (RoomSession room, string error) Join(LoopbackCloud.Phone phone, string code)
+        {
+            RoomSession room = null; string error = null;
+            RoomSession.Join(phone, code, "Omar", "a", (r, e) => { room = r; error = e; });
+            Run(1);
+            if (room != null) rooms.Add(room);
+            return (room, error);
+        }
+
+        private (RoomSession host, RoomSession guest) Match()
+        {
+            var host = Create(cloud.Connect("h"));
+            var guest = Join(cloud.Connect("g"), host.Code).room;
+            Run(3);
+            host.StartMatch(Avatars);
+            host.OpenMatch();
+            Run(4);
+            Assert.True(guest.MatchWaiting);
+            guest.OpenMatch();
+            return (host, guest);
+        }
+
+        private static MatchAction Act(string choice, int check = 5) => new MatchAction { Choice = choice, Seed = 0xABCDEF, SecondsLeft = 900, Check = check };
+
+        private static List<string> Read(IMatchLink link)
+        {
+            var got = new List<string>();
+            while (link.TryNext(out var a)) got.Add(a.Choice);
+            return got;
+        }
+
+        [Fact]
+        public void A_guest_joins_with_the_code_in_small_letters()
+        {
+            var host = Create(cloud.Connect("h"));
+            var guest = Join(cloud.Connect("g"), " " + host.Code.ToLower() + " ");
+            Run(3);
+            Assert.Null(guest.error);
+            Assert.Equal(2, host.Members.Count);
+            Assert.True(host.IsHost);
+            Assert.False(guest.room.IsHost);
+        }
+
+        [Fact]
+        public void Wrong_codes_and_full_rooms_are_explained()
+        {
+            Assert.Equal("e_not_found", Join(cloud.Connect("x"), "NOPE99").error);
+            var host = Create(cloud.Connect("h"));
+            for (int i = 0; i < 3; i++) Assert.Null(Join(cloud.Connect("g" + i), host.Code).error);
+            Assert.Equal("e_full", Join(cloud.Connect("late"), host.Code).error);
+        }
+
+        [Fact]
+        public void Only_the_host_changes_the_settings_and_computers_fill_free_seats()
+        {
+            var host = Create(cloud.Connect("h"));
+            var guest = Join(cloud.Connect("g"), host.Code).room;
+            Run(3);
+            guest.Set("size", 28);
+            host.Set("size", 32);
+            host.Set("ai", 3);
+            Run(4);
+            Assert.Equal(32, guest.BoardSize);
+            Assert.Equal(2, guest.Computers);
+        }
+
+        [Fact]
+        public void Both_phones_get_the_same_plan_and_the_same_decisions()
+        {
+            var (host, guest) = Match();
+            Assert.Equal(host.Plan.Encode(), guest.Plan.Encode());
+            Assert.Equal(0, host.MySeat);
+            Assert.Equal(1, guest.MySeat);
+            host.Commit(Act("r"));
+            host.Commit(Act("+50"));
+            Run(4);
+            Assert.Equal(new[] { "r", "+50" }, Read(guest));
+            guest.Request(2, "b");
+            Run(4);
+            Assert.True(host.TryRequest(1, 2, out string choice));
+            Assert.Equal("b", choice);
+            Assert.False(host.TryRequest(1, 3, out _)); // it was for another decision
+        }
+
+        [Fact]
+        public void A_long_match_survives_a_bad_connection_and_ends_before_the_room_is_full()
+        {
+            cloud.FailureRate = .1f;
+            RoomSession host = null, guest = null;
+            for (int i = 0; host == null; i++) { RoomSession.Create(cloud.Connect("h" + i), "x", "a", (r, e) => host = host ?? r); Run(1); }
+            rooms.Add(host);
+            for (int i = 0; guest == null; i++) { RoomSession.Join(cloud.Connect("g" + i), host.Code, "y", "b", (r, e) => guest = guest ?? r); Run(1); }
+            rooms.Add(guest);
+            Run(5);
+            host.StartMatch(Avatars); host.OpenMatch();
+            Run(15);
+            guest.OpenMatch();
+            int sent = 0;
+            while (!host.NearlyFull) { host.Commit(Act("h" + sent % 40, sent % 4096)); if (++sent % 20 == 0) Run(1); }
+            Run(40);
+            Assert.Equal(sent, Read(guest).Count);
+            Assert.True(sent > 1000, $"only {sent} decisions fit");
+            Assert.True(cloud.LongestValue <= 1800);
+            Assert.True(cloud.MostKeys <= 20);
+        }
+
+        [Fact]
+        public void Someone_who_returns_reads_the_match_from_its_start()
+        {
+            var (host, guest) = Match();
+            for (int i = 0; i < 30; i++) host.Commit(Act("r"));
+            Run(5);
+            rooms.Remove(guest); // the app was closed
+            Assert.False(host.IsAway(1));
+            Run(40);
+            Assert.True(host.IsAway(1));
+            RoomSession back = null;
+            RoomSession.Return(cloud.Connect("g"), guest.LobbyId, (r, e) => back = r);
+            Run(1);
+            rooms.Add(back);
+            Assert.True(back.MatchWaiting);
+            back.OpenMatch();
+            Assert.Equal(30, Read(back).Count);
+            Run(12);
+            Assert.False(host.IsAway(1));
+        }
+
+        [Fact]
+        public void When_the_host_leaves_another_player_continues_the_same_list()
+        {
+            var (host, guest) = Match();
+            host.Commit(Act("r"));
+            Run(4);
+            host.Leave();
+            rooms.Remove(host);
+            Run(4);
+            Assert.True(guest.IsHost);
+            Assert.True(guest.IsAway(0));
+            guest.Commit(Act("e"));
+            Assert.Equal(new[] { "r", "e" }, Read(guest));
+            Assert.False(guest.MustReplay);
+        }
+
+        [Fact]
+        public void A_silent_host_is_reported_to_the_others()
+        {
+            var (host, guest) = Match();
+            rooms.Remove(host);
+            Run(40);
+            Assert.Equal("p_host_gone", guest.Problem);
+            rooms.Add(host);
+            Run(12);
+            Assert.Null(guest.Problem);
+        }
+
+        [Fact]
+        public void A_stranger_cannot_enter_during_a_match_but_can_after_it()
+        {
+            var (host, guest) = Match();
+            Assert.Equal("e_started", Join(cloud.Connect("x"), host.Code).error);
+            host.CloseMatch();
+            Run(4);
+            Assert.Null(Join(cloud.Connect("y"), host.Code).error);
+            Run(4);
+            host.StartMatch(Avatars);
+            guest.CloseMatch();
+            Run(4);
+            Assert.True(host.MatchWaiting && guest.MatchWaiting);
+            guest.OpenMatch();
+            Assert.Equal(0, guest.Behind); // nothing left over from the first match
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("40|60")]
+        [InlineData("41|60|1|0,a,b,c|0,a,b,c")]
+        [InlineData("40|999|1|0,a,b,c|0,a,b,c")]
+        [InlineData("40|60|1|0,a|0,a,b,c")]
+        public void A_broken_plan_is_refused(string text) => Assert.Null(MatchPlan.Decode(text));
+
+        [Theory]
+        [InlineData("h12", true)]
+        [InlineData("h-1", false)]
+        [InlineData("h40", false)]
+        [InlineData("z3", false)]
+        [InlineData("r", false)]
+        [InlineData("", false)]
+        public void Property_choices_are_checked(string choice, bool good) => Assert.Equal(good, MatchAction.IsProperty(choice, out _, out _));
+
+        [Fact]
+        public void Names_keep_only_letters_the_font_has() => Assert.Equal("أحمد Ali 7", PlayerName.Clean("  أحمد 😀  <Ali> 7"));
+
+        [Fact]
+        public void Json_reads_back_what_it_wrote_and_refuses_nonsense()
+        {
+            var d = new Dictionary<string, object> { { "a", "س \"x\"\n\\" }, { "b", new List<object> { 1.5, true, null, new Dictionary<string, object>() } } };
+            Assert.Equal(MiniJson.Write(d), MiniJson.Write(MiniJson.Parse(MiniJson.Write(d))));
+            Assert.Equal("é", MiniJson.At(MiniJson.Parse(" { \"k\" : {\"v\":\"\\u00e9\"} } "), "k", "v"));
+            foreach (string bad in new[] { "", "{", "{\"a\":}", "[1,]x", "\"abc", "<html>", null }) Assert.Null(MiniJson.Parse(bad));
+        }
+
+        [Fact]
+        public void The_same_seed_starts_the_same_match()
+        {
+            Func<int, string> start = seed =>
+            {
+                var g = new GameManager();
+                var board = new Board();
+                g.Initialize(board, new Bank(), new Dice(), new ChanceDeck(), new CommunityChestDeck(), new Auction(), new Trade());
+                g.ExternalTurnControl = true;
+                g.StartMatch(Enumerable.Range(0, 4).Select(i => new Player { SeatIndex = i, DisplayName = "p" + i }).ToList(), 60, 40, seed);
+                return g.CurrentPlayer.SeatIndex + "/" + g.Fingerprint();
+            };
+            Assert.Equal(start(5), start(5));
+            Assert.True(Enumerable.Range(1, 30).Select(start).Distinct().Count() > 1);
+        }
+    }
+}

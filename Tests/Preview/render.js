@@ -24,6 +24,16 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
           g.font = `${i.size}px ${i.font}`; g.fillStyle = `rgb(${i.c.slice(0, 3)})`; g.fontKerning = 'none'; g.textBaseline = 'alphabetic';
           const L = i.text.split('\n'), lh = i.size * 1.874 * .8, a = i.align.slice(6);
           L.forEach((s, n) => { s = '\u202D' + s; const tw = g.measureText(s).width; g.fillText(s, a === 'Left' ? -w / 2 : a === 'Right' ? w / 2 - tw : -tw / 2, (n - (L.length - 1) / 2) * lh + i.size * .366); });
+        } else if (i.mesh) { // a bent picture: draw it triangle by triangle
+          const im = img[i.art], W = im.width, H = im.height;
+          for (let t = 0; t < i.tris.length; t += 3) {
+            const [A, B, C] = [0, 1, 2].map(k => i.mesh[i.tris[t + k]]), al = (A[4] + B[4] + C[4]) / 3; if (al <= 0) continue;
+            const u0 = A[2] * W, v0 = A[3] * H, u1 = B[2] * W - u0, v1 = B[3] * H - v0, u2 = C[2] * W - u0, v2 = C[3] * H - v0, D = u1 * v2 - u2 * v1;
+            const a = ((B[0] - A[0]) * v2 - (C[0] - A[0]) * v1) / D, b = ((B[1] - A[1]) * v2 - (C[1] - A[1]) * v1) / D, c = ((C[0] - A[0]) * u1 - (B[0] - A[0]) * u2) / D, d = ((C[1] - A[1]) * u1 - (B[1] - A[1]) * u2) / D;
+            const mx = (A[0] + B[0] + C[0]) / 3, my = (A[1] + B[1] + C[1]) / 3, g1 = p => { const dx = p[0] - mx, dy = p[1] - my, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * .6, p[1] + dy / l * .6]; };
+            g.save(); g.globalAlpha = i.c[3] * al; g.beginPath(); [A, B, C].map(g1).forEach((p, k) => k ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.clip();
+            g.transform(a, b, c, d, A[0] - a * u0 - c * v0, A[1] - b * u0 - d * v0); g.drawImage(im, 0, 0); g.restore();
+          }
         } else if (!i.art) { g.fillStyle = `rgb(${i.c.slice(0, 3)})`; g.fillRect(-w / 2, -h / 2, w, h); }
         else {
           const im = tint(img[i.art], i.c), W = im.width, H = im.height;

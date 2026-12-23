@@ -19,11 +19,13 @@ UnityEngine.Random.Rng = new System.Random(seed);
 World.Advance = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, float>>>(File.ReadAllText(outDir + "/advance.json"))
     .ToDictionary(f => f.Key, f => f.Value.ToDictionary(g => (char)int.Parse(g.Key), g => g.Value));
 Localization.Current = args[4] == "en" ? Language.English : Language.Arabic;
-var rng = new System.Random(seed); var shots = new Dictionary<string, object>();
+var rng = new System.Random(seed); var fate = new System.Random(seed); MatchAction.NewSeed = () => fate.Next(1, int.MaxValue); var shots = new Dictionary<string, object>();
 
 typeof(App).GetMethod("Boot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
 App.Instance.Setup.Opponents = int.Parse(args[5]); App.Instance.Setup.BoardSize = int.Parse(args[6]); App.Instance.Setup.Minutes = int.Parse(args[7]);
-World.Frame(); World.Frame(); Shot("01-menu");
+for (int i = 0; i < 26; i++) World.Frame(); Shot("01-menu");
+if (args.Length > 8 && args[8] == "poses") { OnlineRun.Poses(Shot); Save(); return; }
+if (args.Length > 8) { OnlineRun.Go(args[8], rng, Shot); Save(); return; }
 App.Instance.ShowMatch(); World.Frame();
 var match = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
 var game = match.GetComponent<GameManager>();
@@ -57,8 +59,10 @@ for (; frame < 400000; frame++)
 }
 if (frame >= 400000) throw new Exception("The match never ended");
 World.Frame();
-File.WriteAllText($"{outDir}/shots-{args[4]}-{args[5]}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));
+Save();
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
+
+void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? args[8] : args[5])}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));
 
 string Kind(Transform d)
 {
@@ -94,6 +98,12 @@ void Shot(string name)
             }
             var img = t.gameObject.GetComponent<Image>(); var txt = t.gameObject.GetComponent<Text>();
             if (img is not null && alpha > .01f) items.Add(new { m, w = size.x, h = size.y, clip, c = C(img.color, alpha), art = img.sprite?.name, slice = img.type == Image.Type.Sliced ? img.sprite.border / img.pixelsPerUnitMultiplier : 0, border = img.sprite?.border, fit = img.preserveAspect });
+            var live = t.gameObject.GetComponent<LiveFigure>();
+            if (live is not null && alpha * live.color.a > .01f)
+            {
+                var vh = new VertexHelper(); typeof(LiveFigure).GetMethod("OnPopulateMesh", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(live, new object[] { vh });
+                items.Add(new { m, w = size.x, h = size.y, clip, c = C(live.color, alpha), art = t.gameObject.name == "lids" ? "blink_" + t.parent.gameObject.name : t.gameObject.name, mesh = vh.verts.Select(v => new[] { v.p.x, -v.p.y, v.uv.x, 1 - v.uv.y, v.a / live.color.a }).ToList(), tris = vh.tris });
+            }
             if (txt is not null && alpha > .01f && txt.text != "") items.Add(new { m, w = size.x, h = size.y, clip, c = C(txt.color, alpha), text = txt.text, font = txt.font.name, size = txt.fontSize, align = txt.alignment.ToString() });
         }
         foreach (var k in t.kids) Walk(k, m, alpha, clip);

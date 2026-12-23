@@ -45,11 +45,18 @@ namespace BankAlHazz
     public class ChanceDeck : MonoBehaviour
     {
         private readonly List<ChanceCard> deck = new List<ChanceCard>();
-        private readonly System.Random rng = new System.Random();
+        private System.Random rng = new System.Random();
 
         private void Awake() => BuildDeck();
 
         public int Remaining => deck.Count;
+
+        /// <summary>A full deck in the order this seed gives, the same on every phone.</summary>
+        public void Reset(int seed)
+        {
+            rng = new System.Random(seed);
+            BuildDeck();
+        }
 
         private void BuildDeck()
         {

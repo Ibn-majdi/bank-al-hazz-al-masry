@@ -55,7 +55,9 @@ ProjectSettings/ Unity project settings
 | `Auction.cs` | Mandatory auction when a property is declined |
 | `Trade.cs` | Structured offers: cash + deeds + jail cards |
 | `AIManager.cs` | Easy / Normal / Hard AI opponents |
-| `NetworkRoom.cs` | Room create/join by code/invite, host settings, banker seat |
+| `MatchLink.cs` | What travels between phones: the match plan and one short entry per decision |
+| `RoomSession.cs` | Online room: create/join/return by code, host settings, the shared list of decisions |
+| `MiniJson.cs` | Small JSON reader/writer for the online service |
 | `Localization.cs` | Arabic + English UI strings (RTL Arabic) |
 
 ## Build (Unity)

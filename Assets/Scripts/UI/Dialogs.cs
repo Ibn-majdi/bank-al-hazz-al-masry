@@ -10,10 +10,11 @@ namespace BankAlHazz.UI
     public class Dialogs : MonoBehaviour
     {
         private RectTransform layer;
-        private Text bidText, bidderText;
+        private Text bidText, bidderText, waitText;
         private readonly List<GameObject> bidButtons = new List<GameObject>();
 
         public bool IsOpen => layer != null;
+        public bool IsAuction { get; private set; }
 
         private RectTransform Open(Action onBackdrop = null)
         {
@@ -33,6 +34,7 @@ namespace BankAlHazz.UI
         {
             if (layer != null) Destroy(layer.gameObject);
             layer = null;
+            IsAuction = false;
         }
 
         // ---- city card -------------------------------------------------------
@@ -63,31 +65,35 @@ namespace BankAlHazz.UI
             Ui.Img(body, "ui_card", 0, y - 120, 660, 66, tint);
             Ui.Txt(body, Localization.Pick(p.NameAr, p.NameEn), 0, y - 118, 640, 66, 40, Color.white, TextAnchor.MiddleCenter, true);
 
-            float top = y - 178;
-            Row(body, top, 1, Localization.Get("price"), p.Price);
+            // Every number has its name above it, in even columns.
+            Action<int, int, int, string, int, bool> cell = (row, column, columns, label, value, strong) =>
+            {
+                float cw = 640f / columns, x = (320 - cw * (column + .5f)) * Ui.Dir, cy = y - 186 - row * 66;
+                Ui.Txt(body, Localization.Get(label), x, cy + 15, cw - 8, 30, 22, UITheme.InkMuted);
+                Ui.Txt(body, Localization.Number(value), x, cy - 14, cw - 8, 40, strong ? 34 : 30, strong ? UITheme.Primary600 : UITheme.Ink, TextAnchor.MiddleCenter, true);
+            };
             if (p.IsStreet)
             {
-                Row(body, top, -1, Localization.Get("house_cost"), p.HouseCost);
-                Row(body, top - 39, 1, Localization.Get("rent"), p.RentAtLevel(0, false));
-                Row(body, top - 39, -1, Localization.Get("full_set"), p.BaseRent * 2);
-                for (int n = 1; n <= 4; n++)
-                    Row(body, top - 78 - (n - 1) / 2 * 39, n % 2 == 1 ? 1 : -1, n + " " + Localization.Get("house_n"), p.RentAtLevel(n, false));
-                Row(body, top - 156, 1, Localization.Get("hotel"), p.RentAtLevel(0, true));
-                Row(body, top - 156, -1, Localization.Get("mortgage_value"), p.MortgageValue);
+                cell(0, 0, 3, "price", p.Price, true);
+                cell(0, 1, 3, "house_cost", p.HouseCost, true);
+                cell(0, 2, 3, "mortgage_value", p.MortgageValue, true);
+                Ui.Img(body, "ui_tile", 0, y - 218, 620, 3, UITheme.Line);
+                cell(1, 0, 4, "land_rent", p.RentAtLevel(0, false), false);
+                cell(1, 1, 4, "set_rent", p.BaseRent * 2, false);
+                cell(1, 2, 4, "houses_1", p.RentAtLevel(1, false), false);
+                cell(1, 3, 4, "houses_2", p.RentAtLevel(2, false), false);
+                cell(2, 0, 3, "houses_3", p.RentAtLevel(3, false), false);
+                cell(2, 1, 3, "houses_4", p.RentAtLevel(4, false), false);
+                cell(2, 2, 3, "hotel", p.RentAtLevel(0, true), false);
             }
             else
             {
-                Row(body, top, -1, Localization.Get("mortgage_value"), p.MortgageValue);
-                Ui.Txt(body, Localization.Get(p.IsTransport ? "transport_rule" : "utility_rule"), 0, top - 100, 620, 120, UITheme.Body, UITheme.Ink);
+                cell(0, 0, 2, "price", p.Price, true);
+                cell(0, 1, 2, "mortgage_value", p.MortgageValue, true);
+                Ui.Img(body, "ui_tile", 0, y - 218, 620, 3, UITheme.Line);
+                Ui.Txt(body, Localization.Get("rent"), 0, y - 246, 600, 36, 24, UITheme.InkMuted);
+                Ui.Txt(body, Localization.Get(p.IsTransport ? "transport_rule" : "utility_rule"), 0, y - 300, 610, 90, UITheme.Body, UITheme.Ink, TextAnchor.MiddleCenter, true);
             }
-        }
-
-        private static void Row(Transform body, float y, int side, string label, int value)
-        {
-            float x = side * 166 * Ui.Dir;
-            bool ar = Ui.Dir > 0;
-            Ui.Txt(body, label, x, y, 296, 40, 25, UITheme.InkMuted, ar ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft);
-            Ui.Txt(body, value.ToString(), x, y, 296, 40, 29, UITheme.Ink, ar ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true);
         }
 
         public void OfferCity(Property p, Player buyer, Action<bool> answer)
@@ -95,37 +101,39 @@ namespace BankAlHazz.UI
             var body = Open();
             CityCard(body, p, 130);
             bool can = buyer.CanAfford(p.Price);
-            Ui.Btn(body, can ? Localization.Get("buy") + " " + p.Price : Localization.Get("cant_afford"), 220 * Ui.Dir, -430, 420, 124,
+            Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(p.Price)) : Localization.Get("cant_afford"), 190 * Ui.Dir, -430, 500, 124,
                 can ? UITheme.Success : UITheme.InkMuted, () => { if (can) answer(true); }, can ? "icon_coin" : null);
-            Ui.Btn(body, Localization.Get("pass"), -220 * Ui.Dir, -430, 400, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
+            Ui.Btn(body, Localization.Get("pass"), -265 * Ui.Dir, -430, 360, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
         }
 
-        public void ShowCity(Property p, Player viewer, GameManager game, Bank bank, bool canManage, Action changed)
+        /// <summary>What the owner may do with a property now, in the letters of MatchAction.</summary>
+        public string Actions(Property p, Player owner, GameManager game, Bank bank)
+        {
+            string can = "", reason;
+            if (bank.CanBuildHotel(owner, p, game.HousesForHotel, out reason)) can += "t";
+            else if (bank.CanBuildHouse(owner, p, out reason)) can += "h";
+            if (p.Houses > 0) can += "x";
+            if (!p.IsMortgaged && (!p.IsStreet || game.GroupHasNoBuildings(p.Group))) can += "m";
+            if (p.IsMortgaged && owner.CanAfford(p.UnmortgageCost)) can += "u";
+            return can;
+        }
+
+        public void ShowCity(Property p, Player viewer, GameManager game, Bank bank, bool canManage, Action<char> act)
         {
             var body = Open(Close);
             CityCard(body, p, 170);
             string owner = p.Owner == null ? Localization.Get("no_owner") : p.Owner.DisplayName;
             Ui.Txt(body, Localization.Get("owner") + ": " + owner + (p.IsMortgaged ? " - " + Localization.Get("mortgaged") : ""), 0, 670, 900, 60, UITheme.H3, Color.white, TextAnchor.MiddleCenter, true);
             float y = -370;
-            if (canManage && p.Owner == viewer)
+            string actions = canManage && p.Owner == viewer ? Actions(p, viewer, game, bank) : "";
+            for (int i = 0; i < actions.Length; i++)
             {
-                Action<bool> then = ok => { if (!ok) return; Sfx.Play(Sfx.Coin); changed(); ShowCity(p, viewer, game, bank, true, changed); };
-                string reason;
-                var actions = new List<KeyValuePair<string, Func<bool>>>();
-                if (bank.CanBuildHotel(viewer, p, game.HousesForHotel, out reason)) actions.Add(new KeyValuePair<string, Func<bool>>("build_hotel", () => bank.BuildHotel(viewer, p, game.HousesForHotel)));
-                else if (bank.CanBuildHouse(viewer, p, out reason)) actions.Add(new KeyValuePair<string, Func<bool>>("build_house", () => bank.BuildHouse(viewer, p)));
-                if (p.Houses > 0) actions.Add(new KeyValuePair<string, Func<bool>>("sell_house", () => bank.SellHouse(viewer, p)));
-                bool groupClear = !p.IsStreet || game.GroupHasNoBuildings(p.Group);
-                if (!p.IsMortgaged && groupClear) actions.Add(new KeyValuePair<string, Func<bool>>("mortgage", () => bank.Mortgage(viewer, p)));
-                if (p.IsMortgaged && viewer.CanAfford(p.UnmortgageCost)) actions.Add(new KeyValuePair<string, Func<bool>>("unmortgage", () => bank.Unmortgage(viewer, p)));
-                for (int i = 0; i < actions.Count; i++)
-                {
-                    var act = actions[i];
-                    float x = actions.Count == 1 ? 0 : (i % 2 == 0 ? 220 : -220) * Ui.Dir;
-                    Ui.Btn(body, Localization.Get(act.Key), x, y - i / 2 * 130, 410, 108, act.Key.StartsWith("build") ? UITheme.Success : UITheme.Primary600, () => then(act.Value()));
-                }
-                y -= (actions.Count + 1) / 2 * 130;
+                char what = actions[i];
+                string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? "sell_house" : what == 'm' ? "mortgage" : "unmortgage";
+                float x = actions.Length == 1 ? 0 : (i % 2 == 0 ? 220 : -220) * Ui.Dir;
+                Ui.Btn(body, Localization.Get(key), x, y - i / 2 * 130, 410, 108, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what));
             }
+            y -= (actions.Length + 1) / 2 * 130;
             Ui.Btn(body, Localization.Get("close"), 0, y, 340, 100, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
         }
 
@@ -177,7 +185,7 @@ namespace BankAlHazz.UI
             Ui.Txt(body, state, 110 * d, y - 32, 300, 50, UITheme.Body, UITheme.InkMuted, side);
             var other = d > 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight;
             Ui.Txt(body, Localization.Money(p.Cash), -260 * d, y + 34, 330, 60, 40, UITheme.Primary600, other, true);
-            Ui.Txt(body, Localization.Get("net_worth") + " " + p.NetWorth().ToString("N0", System.Globalization.CultureInfo.InvariantCulture), -260 * d, y - 32, 330, 50, UITheme.Caption + 2, UITheme.InkMuted, other);
+            Ui.Txt(body, Localization.Get("net_worth") + ": " + Localization.Number(p.NetWorth()), -260 * d, y - 32, 330, 50, UITheme.Caption + 2, UITheme.InkMuted, other);
         }
 
         // ---- cards ---------------------------------------------------------------
@@ -193,16 +201,17 @@ namespace BankAlHazz.UI
 
         // ---- auction ---------------------------------------------------------------
 
-        public void ShowAuction(Property p, Player me, Action<int> bid, Action withdraw)
+        public void ShowAuction(Property p, Action<int> bid, Action withdraw)
         {
             var body = Open();
+            IsAuction = true;
             bidButtons.Clear();
             Color tint = UITheme.Group(p.Group);
             Ui.Card(body, 0, 0, 960, 1040);
             Ui.Img(body, "ui_card", 0, 430, 960, 180, tint);
             Ui.Txt(body, Localization.Get("auction") + ": " + Localization.Pick(p.NameAr, p.NameEn), 0, 432, 900, 100, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
             Ui.Img(body, "money_set", 0, 215, 380, 240);
-            Ui.Txt(body, Localization.Get("price") + " " + p.Price, 0, 60, 800, 50, UITheme.Body, UITheme.InkMuted);
+            Ui.Txt(body, Localization.Get("price") + ": " + Localization.Format("money", Localization.Number(p.Price)), 0, 60, 800, 50, UITheme.Body, UITheme.InkMuted);
             bidText = Ui.Txt(body, "0", 0, -30, 800, 110, 84, UITheme.Primary600, TextAnchor.MiddleCenter, true);
             bidderText = Ui.Txt(body, Localization.Get("no_bids"), 0, -120, 800, 50, UITheme.H3, UITheme.Ink);
             int[] steps = { 10, 50, 100 };
@@ -211,19 +220,22 @@ namespace BankAlHazz.UI
                 int step = steps[i];
                 bidButtons.Add(Ui.Btn(body, "+" + step, (290 - i * 290) * Ui.Dir, -255, 270, 120, UITheme.Success, () => bid(step)).gameObject);
             }
+            waitText = Ui.Txt(body, "", 0, -330, 800, 60, UITheme.H3, UITheme.InkMuted);
             bidButtons.Add(Ui.Btn(body, Localization.Get("withdraw"), 0, -410, 420, 108, UITheme.Danger, withdraw).gameObject);
         }
 
-        public void SetBid(int amount, Player bidder, bool myTurn)
+        public void SetBid(int amount, Player bidder, bool myTurn, string waiting)
         {
-            Ui.Set(bidText, amount.ToString());
+            if (!IsAuction) return;
+            Ui.Set(waitText, waiting ?? "");
+            Ui.Set(bidText, Localization.Number(amount));
             Ui.Set(bidderText, bidder == null ? Localization.Get("no_bids") : Localization.Get("highest_bid") + ": " + bidder.DisplayName);
             foreach (var b in bidButtons) b.SetActive(myTurn);
         }
 
         // ---- end and leave --------------------------------------------------------
 
-        public void ShowWinner(List<Player> seats, Player winner, bool mine, Action again, Action menu)
+        public void ShowWinner(List<Player> seats, Player winner, bool mine, string againKey, Action again, Action menu)
         {
             var body = Open();
             var order = seats.OrderByDescending(p => p == winner ? int.MaxValue : p.IsBankrupt ? -1 : p.NetWorth()).ToList();
@@ -233,7 +245,7 @@ namespace BankAlHazz.UI
             Ui.Img(body, "icon_trophy", 0, h / 2 - 170, 300, 300);
             Ui.Txt(body, mine ? Localization.Get("you_win") : Localization.Get("winner") + ": " + winner.DisplayName, 0, h / 2 - 385, 900, 100, UITheme.H1, UITheme.Primary700, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < order.Count; i++) ScoreRow(body, order[i], h / 2 - 540 - i * 185, order[i] == winner);
-            Ui.Btn(body, Localization.Get("play_again"), 220 * Ui.Dir, -h / 2 + 100, 420, 116, UITheme.Primary600, again, "icon_play");
+            Ui.Btn(body, Localization.Get(againKey), 220 * Ui.Dir, -h / 2 + 100, 420, 116, UITheme.Primary600, again, "icon_play");
             Ui.Btn(body, Localization.Get("leave"), -230 * Ui.Dir, -h / 2 + 100, 380, 116, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
         }
 

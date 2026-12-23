@@ -27,26 +27,36 @@ namespace BankAlHazz.UI
             Ui.IconBtn(transform, "icon_sound", -100, -80, 96, () => { Sfx.Muted = !Sfx.Muted; Build(); }, 1, 1);
             if (Sfx.Muted) Ui.Img(transform, "ui_pill", -100, -80, 90, 12, UITheme.Danger, 1, 1).transform.localRotation = Quaternion.Euler(0, 0, 45);
 
-            Ui.Img(transform, "game_logo", 0, -330, 560, 470, null, .5f, 1);
-            Ui.Txt(transform, Localization.Get("app_name"), 0, -424, 420, 80, Localization.Current == Language.Arabic ? 50 : 34, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
-            Ui.Txt(transform, Localization.Get("subtitle"), 0, -590, 600, 80, UITheme.H2, UITheme.Primary900, TextAnchor.MiddleCenter, true, .5f, 1);
+            Ui.Img(transform, "game_logo", 0, -270, 470, 395, null, .5f, 1);
+            Ui.Txt(transform, Localization.Get("app_name"), 0, -349, 352, 70, Localization.Current == Language.Arabic ? 42 : 29, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
+            Ui.Txt(transform, Localization.Get("subtitle"), 0, -492, 600, 80, UITheme.H2, UITheme.Primary900, TextAnchor.MiddleCenter, true, .5f, 1);
 
-            Ui.Card(transform, 0, 660, 984, 1120, null, .5f, 0);
-            Heading("your_character", 1160);
-            for (int i = 0; i < 4; i++)
-            {
-                int index = i;
-                float x = (345 - i * 230) * Ui.Dir;
-                bool chosen = setup.Avatar == i;
-                Ui.Img(transform, "ui_circle", x, 1010, 190, 190, chosen ? UITheme.Gold500 : UITheme.Line, .5f, 0);
-                Ui.Clickable(Ui.Img(transform, "face_" + Avatars[i], x, 1010, 172, 172, null, .5f, 0), () => { setup.Avatar = index; Build(); });
-            }
+            Ui.Card(transform, 0, 505, 984, 810, null, .5f, 0);
+            Characters(transform, 1080, setup.Avatar, i => { setup.Avatar = i; Build(); });
             Choice("opponents", 850, new[] { 1, 2, 3 }, setup.Opponents, v => setup.Opponents = v);
             Choice("board_size", 640, new[] { 28, 32, 40 }, setup.BoardSize, v => setup.BoardSize = v);
             Choice("match_time", 430, new[] { 15, 30, 45, 60 }, setup.Minutes, v => setup.Minutes = v);
 
-            Ui.Btn(transform, Localization.Get("start_match"), 170 * Ui.Dir, 200, 560, 128, UITheme.Primary600, () => App.Instance.ShowMatch(), "icon_dice", .5f, 0);
-            Ui.Btn(transform, Localization.Get("online") + " - " + Localization.Get("soon"), -290 * Ui.Dir, 200, 320, 104, UITheme.SurfaceAlt, () => { }, null, .5f, 0, UITheme.InkMuted);
+            bool online = App.Instance.Service != null;
+            Ui.Btn(transform, Localization.Get("start_match"), 190 * Ui.Dir, 200, 520, 128, UITheme.Primary600, () => App.Instance.ShowMatch(), "icon_dice", .5f, 0);
+            Ui.Btn(transform, Localization.Get("online") + (online ? "" : " - " + Localization.Get("soon")), -275 * Ui.Dir, 200, 350, 116, online ? UITheme.Success : UITheme.SurfaceAlt,
+                () => { if (online) App.Instance.ShowOnline(); }, null, .5f, 0, online ? Color.white : UITheme.InkMuted);
+        }
+
+        /// <summary>The four characters, alive. The chosen one stands taller and waves.</summary>
+        public static void Characters(Transform parent, float bottom, int current, Action<int> choose)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int index = i;
+                bool on = current == i;
+                float x = (369 - i * 246) * Ui.Dir;
+                Ui.Img(parent, "ui_card", x, bottom, 232, 268, on ? UITheme.Gold500 : UITheme.Line, .5f, 0);
+                Ui.Clickable(Ui.Img(parent, "ui_card", x, bottom, 218, 254, on ? UITheme.Gold200 : UITheme.Primary50, .5f, 0), () => choose(index), false);
+                var holder = Ui.Node(parent, "character", x, bottom - 127, 0, 0, .5f, 0);
+                var figure = LiveFigure.Bust(holder, Avatars[i], 0, 0, on ? 330 : 262);
+                if (on) figure.Cheer();
+            }
         }
 
         private void Heading(string key, float y)

@@ -49,6 +49,27 @@ namespace BankAlHazz
         /// </summary>
         public bool ExternalTurnControl;
 
+        /// <summary>With ExternalTurnControl: set the clock, and say whether this is the last round.</summary>
+        public void SyncClock(float secondsLeft, bool lastRound)
+        {
+            MatchTimeRemaining = secondsLeft;
+            TimeExpired = lastRound;
+        }
+
+        /// <summary>A number that is the same on every phone while their matches agree.</summary>
+        public int Fingerprint()
+        {
+            unchecked
+            {
+                int h = 17;
+                foreach (var p in Players) h = ((h * 31 + p.SeatIndex) * 31 + p.Cash) * 31 + p.Position + (p.InJail ? 97 : 0) + p.GetOutOfJailFreeCards * 193;
+                foreach (var sq in board.Squares)
+                    if (sq.Property != null && sq.Property.Owner != null)
+                        h = (h * 31 + sq.Index) * 31 + sq.Property.Owner.SeatIndex * 16 + sq.Property.Houses + (sq.Property.HasHotel ? 8 : 0) + (sq.Property.IsMortgaged ? 128 : 0);
+                return (h ^ h >> 12 ^ h >> 22) & 0xFFF;
+            }
+        }
+
         /// <summary>The match clock ran out; the match ends when this round does.</summary>
         public bool TimeExpired { get; private set; }
 
@@ -86,6 +107,19 @@ namespace BankAlHazz
             auction = auctionToUse;
             trade = tradeToUse;
             bank.Initialize(boardToUse);
+        }
+
+        /// <summary>
+        /// Online every phone starts the same match, so the seed fixes the first
+        /// player and the order of both decks.
+        /// </summary>
+        public void StartMatch(List<Player> players, int matchLengthMinutes, int boardSize, int seed)
+        {
+            chanceDeck.Reset(seed);
+            chestDeck.Reset(seed + 1);
+            StartMatch(players, matchLengthMinutes, boardSize);
+            currentPlayerIndex = new System.Random(seed + 2).Next(Players.Count);
+            CurrentPlayer = Players[currentPlayerIndex];
         }
 
         public void StartMatch(List<Player> players, int matchLengthMinutes, int boardSize)
@@ -159,8 +193,7 @@ namespace BankAlHazz
             if (MatchTimeRemaining <= 0f)
             {
                 MatchTimeRemaining = 0f;
-                if (ExternalTurnControl) TimeExpired = true; // EndTurn closes the round
-                else { EndMatchByTime(); return; }
+                if (!ExternalTurnControl) { EndMatchByTime(); return; } // else SyncClock closes the round
             }
             if (ExternalTurnControl) return;
 

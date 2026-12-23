@@ -18,6 +18,11 @@ namespace BankAlHazz.UI
         public static App Instance { get; private set; }
         public readonly MatchSetup Setup = new MatchSetup();
 
+        /// <summary>The online service, or null while the game has no project id for it.</summary>
+        public ILobbyService Service;
+        /// <summary>The room this phone is in, or null.</summary>
+        public RoomSession Room;
+
         private RectTransform root;
         private GameObject screen;
 
@@ -49,6 +54,8 @@ namespace BankAlHazz.UI
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             canvasObject.AddComponent<GraphicRaycaster>();
 
+            if (OnlineConfig.Ready) Service = new UnityLobby(this);
+
             var events = new GameObject("EventSystem");
             events.transform.SetParent(transform, false);
             events.AddComponent<EventSystem>();
@@ -66,14 +73,47 @@ namespace BankAlHazz.UI
         private void Start() => ShowMenu();
 
         public void ShowMenu() => Open<MenuScreen>("Menu");
-        public void ShowMatch() => Open<MatchScreen>("Match");
+        public void ShowOnline() => Open<OnlineScreen>("Online");
 
-        private void Open<T>(string screenName) where T : MonoBehaviour
+        /// <summary>A match against the computer with the choices of the menu.</summary>
+        public void ShowMatch()
+        {
+            var plan = new MatchPlan { BoardSize = Setup.BoardSize, Minutes = Setup.Minutes, Seed = MatchAction.NewSeed() };
+            for (int i = 0; i <= Setup.Opponents; i++)
+                plan.Seats.Add(new SeatPlan { IsAI = i > 0, Avatar = MenuScreen.Avatars[(Setup.Avatar + i) % 4] });
+            Play(new LocalLink(plan));
+        }
+
+        public void Play(IMatchLink link) => Open<MatchScreen>("Match").Link = link;
+
+        /// <summary>Build the match again from its first decision.</summary>
+        public void Replay(MatchScreen old)
+        {
+            old.Link.Rewind();
+            var parent = old.transform.parent;
+            bool shown = screen == old.gameObject;
+            Destroy(old.gameObject);
+            var rt = Ui.Fill(parent, "Match");
+            rt.gameObject.AddComponent<MatchScreen>().Link = old.Link;
+            if (shown) screen = rt.gameObject;
+        }
+
+        public void AfterMatch(IMatchLink link)
+        {
+            var session = link as RoomSession;
+            if (session == null) { ShowMatch(); return; }
+            session.CloseMatch();
+            ShowOnline();
+        }
+
+        private void Update() => Room?.Tick(Time.deltaTime);
+
+        private T Open<T>(string screenName) where T : MonoBehaviour
         {
             if (screen != null) Destroy(screen);
             var rt = Ui.Fill(root, screenName);
             screen = rt.gameObject;
-            screen.AddComponent<T>();
+            return screen.AddComponent<T>();
         }
     }
 }

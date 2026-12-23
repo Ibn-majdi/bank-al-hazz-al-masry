@@ -241,7 +241,7 @@ price ladder in §4.2):
   Migrated from Unity 2022.3.20f1 on 2026-11-25. Android target SDK 35, min SDK 24.
 - Architecture: `GameManager` owns the turn loop and timers; `Board` owns
   squares; `Bank` owns money supply, houses/hotels, auctions, mortgages;
-  `NetworkRoom` owns lobby + server-authoritative state; AI via `AIManager`.
+  `RoomSession` owns the online room; the host phone decides (see `NETWORK_PLAN.md`); AI via `AIManager`.
 - Server authority online: server rolls dice, validates trades/auctions,
   holds true state. Client never trusts its own dice.
 - Localization: `Localization.cs` — every UI string in Arabic + English,

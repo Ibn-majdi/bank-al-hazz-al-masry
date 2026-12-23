@@ -39,7 +39,6 @@ namespace BankAlHazz
         // Players
         public const int MaxPlayingSeats = 4;
         public const int MinPlayingSeats = 2;
-        public const int MaxRoomOccupants = 5; // 4 players + 1 human banker
 
         // Mortgage
         public const float MortgageInterestRate = 0.10f; // +10% to lift

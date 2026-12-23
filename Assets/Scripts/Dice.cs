@@ -44,6 +44,9 @@ namespace BankAlHazz
             Die2 = 0;
         }
 
+        /// <summary>The next roll comes from this number (the host picks it for all phones).</summary>
+        public void SetSeed(int seed) => rng = new System.Random(seed);
+
         /// <summary>Server-side roll with an explicit seed (reproducible / auditable).</summary>
         public bool RollWithSeed(int seed)
         {
