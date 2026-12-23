@@ -30,18 +30,13 @@ namespace BankAlHazz.UI
             world = Ui.Node(transform, "world", 0, 0, Size, Size);
             Ui.Img(world, "ui_shadow", 0, -24, Size + 90, Size + 90, new Color(.05f, .1f, .25f, .5f));
             Ui.Img(world, "ui_card", 0, -16, Size + 16, Size + 16, UITheme.Primary900); // slab side
-            Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Primary600);
-            Ui.Img(world, "ui_tile", 0, 0, Size - 2 * Corner, Size - 2 * Corner, UITheme.Primary50);
-            Ui.Logo(world, 0, 170, 400, false);
-            Ui.Img(world, "chance_card", 210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, -12);
-            Ui.Img(world, "community_card", -210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, 12);
-            for (int i = 0; i < board.Size; i++) Tile(board.GetSquare(i));
+            Surface();
             buildings = Ui.Node(world, "buildings", 0, 0, 0, 0);
             trail = Ui.Node(world, "trail", 0, 0, 0, 0);
             tokens = Ui.Node(world, "tokens", 0, 0, 0, 0);
             foreach (var p in players)
             {
-                pawns[p] = Vehicle.Make(tokens, trail, p.SeatIndex);
+                pawns[p] = Vehicle.Make(tokens, trail, p.SeatIndex, p.TokenId);
                 Place(p, p.Position);
             }
             dice1 = Ui.Node(world, "die", -75, -30, 150, 150);
@@ -49,6 +44,24 @@ namespace BankAlHazz.UI
             diceImage1 = Ui.Paint(dice1, "dice_1");
             diceImage2 = Ui.Paint(dice2, "dice_2");
             ShowDice(false);
+        }
+
+        /// <summary>Only what is printed on the board, for the one lying on the table.</summary>
+        public void BuildFlat(Board boardToShow)
+        {
+            board = boardToShow;
+            world = (RectTransform)transform;
+            Surface();
+        }
+
+        private void Surface()
+        {
+            Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Primary600);
+            Ui.Img(world, "ui_tile", 0, 0, Size - 2 * Corner, Size - 2 * Corner, UITheme.Primary50);
+            Ui.Logo(world, 0, 170, 400, false);
+            Ui.Img(world, "chance_card", 210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, -12);
+            Ui.Img(world, "community_card", -210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, 12);
+            for (int i = 0; i < board.Size; i++) Tile(board.GetSquare(i));
         }
 
         /// <summary>Square 0 is the bottom-right corner; play runs clockwise.</summary>
@@ -122,6 +135,12 @@ namespace BankAlHazz.UI
         public void RefreshBuildings()
         {
             Ui.Clear(buildings);
+            DrawOwners(buildings, (art, at, size) => Ui.Img(buildings, art, at.x, at.y, size, size));
+        }
+
+        /// <summary>Owner flags and mortgages lie on the board; houses and hotels are put there by build(art, place, size).</summary>
+        public void DrawOwners(Transform flat, Action<string, Vector2, float> build)
+        {
             int side = board.Size / 4;
             foreach (var sq in board.Squares)
             {
@@ -132,18 +151,21 @@ namespace BankAlHazz.UI
                 Vector2 c = Centre(sq.Index), inward = edge == 0 ? Vector2.up : edge == 1 ? Vector2.right : edge == 2 ? Vector2.down : Vector2.left;
                 Vector2 flag = c - inward * (Corner / 2 - 8), strip = c + inward * (Corner / 2 - 18);
                 float len = TileWidth - 10;
-                Ui.Img(buildings, "ui_tile", flag.x, flag.y, upright ? len : 14, upright ? 14 : len, UITheme.Players[p.Owner.SeatIndex]);
-                if (p.IsMortgaged) Ui.Img(buildings, "ui_tile", c.x, c.y, upright ? len : Corner - 8, upright ? Corner - 8 : len, new Color(.2f, .25f, .35f, .45f));
-                if (p.HasHotel) Ui.Img(buildings, "hotel_token", strip.x, strip.y + 10, 60, 60);
+                Ui.Img(flat, "ui_tile", flag.x, flag.y, upright ? len : 14, upright ? 14 : len, UITheme.Players[p.Owner.SeatIndex]);
+                if (p.IsMortgaged) Ui.Img(flat, "ui_tile", c.x, c.y, upright ? len : Corner - 8, upright ? Corner - 8 : len, new Color(.2f, .25f, .35f, .45f));
+                if (p.HasHotel) build("hotel_token", strip + new Vector2(0, 10), 60);
                 for (int i = 0; i < p.Houses; i++)
                 {
                     float o = (i - (p.Houses - 1) / 2f) * 18;
-                    Ui.Img(buildings, "house_token", strip.x + (upright ? o : 0), strip.y + (upright ? 0 : -o), 28, 28);
+                    build("house_token", strip + new Vector2(upright ? o : 0, upright ? 0 : -o), 28);
                 }
             }
         }
 
         // ---- tokens --------------------------------------------------------
+
+        /// <summary>The square where a player's piece is seen now; the rules may be ahead of it.</summary>
+        public int ShownAt(Player p) => shownAt[p];
 
         private Vector2 Spot(Player p, int index)
         {

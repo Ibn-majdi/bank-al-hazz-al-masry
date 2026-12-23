@@ -102,13 +102,14 @@ namespace BankAlHazz.UI
             }
         }
 
-        public void OfferCity(Property p, Player buyer, Action<bool> answer)
+        public void OfferCity(Property p, Player buyer, int price, Action<bool> answer)
         {
             var body = Open();
             CityCard(body, p);
-            bool can = buyer.CanAfford(p.Price);
-            Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(p.Price)) : Localization.Get("cant_afford"), SideX, 80, 470, 136,
+            bool can = buyer.CanAfford(price);
+            Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(price)) : Localization.Get("cant_afford"), SideX, 80, 470, 136,
                 can ? UITheme.Success : UITheme.InkMuted, () => { if (can) answer(true); }, can ? "icon_coin" : null);
+            if (price < p.Price) PowerCardView.Make(body, PowerCards.HalfPrice, SideX, 320, 230);
             Ui.Btn(body, Localization.Get("pass"), SideX, -90, 470, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
         }
 
@@ -193,6 +194,55 @@ namespace BankAlHazz.UI
             Ui.Txt(body, Localization.Get("net_worth") + ": " + Localization.Number(p.NetWorth()), -260 * d, y - 32, 330, 50, UITheme.Caption + 2, UITheme.InkMuted, other);
         }
 
+        // ---- helper cards ------------------------------------------------------------
+
+        /// <summary>
+        /// The player's helper cards. canUse says whether a choice is allowed now;
+        /// ahead names the square so many steps away.
+        /// </summary>
+        public void ShowHand(Player me, bool myChoice, Func<string, bool> canUse, Func<int, string> ahead, Action<string> use)
+        {
+            var body = Open(Close);
+            Ui.Node(body, "hand", 0, 0, 0, 0);
+            int n = me.Cards.Length;
+            float step = 330, wide = Mathf.Max(1000, n * step + 90);
+            Ui.Card(body, 0, 0, wide, 800, UITheme.Bg);
+            Ui.Txt(body, Localization.Get("my_cards"), 0, 340, 600, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(body, Localization.Get("close"), -(wide / 2 - 150) * Ui.Dir, 340, 220, 84, UITheme.Primary600, Close);
+            Ui.Txt(body, Localization.Get(n == 0 ? "no_cards" : "one_card"), 0, -350, wide - 80, 60, 30, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            for (int i = 0; i < n; i++)
+            {
+                char card = me.Cards[i];
+                string choice = MatchAction.Card + card;
+                bool can = myChoice && canUse(card == PowerCards.Steps ? choice + 1 : choice);
+                float x = ((n - 1) / 2f - i) * step * Ui.Dir;
+                PowerCardView.Make(body, card, x, 105, 290, !can);
+                Ui.Txt(body, PowerCardView.About(card), x, -118, 300, 110, 27, UITheme.Ink, TextAnchor.MiddleCenter, true);
+                Ui.Btn(body, Localization.Get("use"), x, -245, 260, 96, can ? UITheme.Success : UITheme.InkMuted, () =>
+                {
+                    if (!can) return;
+                    if (card == PowerCards.Steps) ShowSteps(ahead, use); else use(choice);
+                });
+            }
+        }
+
+        private void ShowSteps(Func<int, string> ahead, Action<string> use)
+        {
+            var body = Open(Close);
+            Ui.Node(body, "hand", 0, 0, 0, 0);
+            Ui.Card(body, 0, 0, 1500, 620, UITheme.Bg);
+            Ui.Txt(body, Localization.Get("choose_steps"), 0, 230, 1000, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            for (int i = 1; i <= 6; i++)
+            {
+                int steps = i;
+                float x = (595 - (i - 1) * 238) * Ui.Dir;
+                Ui.Clickable(Ui.Card(body, x, 0, 222, 300), () => use(MatchAction.Card + PowerCards.Steps + steps));
+                Ui.Img(body, "dice_" + i, x, 45, 150, 150);
+                Ui.Txt(body, ahead(i), x, -85, 206, 90, 27, UITheme.Ink, TextAnchor.MiddleCenter, true);
+            }
+            Ui.Btn(body, Localization.Get("close"), 0, -235, 300, 92, UITheme.Primary600, Close);
+        }
+
         // ---- cards ---------------------------------------------------------------
 
         public void ShowCard(bool chance, string text, Action done)
@@ -242,7 +292,7 @@ namespace BankAlHazz.UI
 
         // ---- end and leave --------------------------------------------------------
 
-        public void ShowWinner(List<Player> seats, Player winner, bool mine, string againKey, Action again, Action menu)
+        public void ShowWinner(List<Player> seats, Player winner, bool mine, int coins, string againKey, Action again, Action menu)
         {
             var body = Open();
             var order = seats.OrderByDescending(p => p == winner ? int.MaxValue : p.IsBankrupt ? -1 : p.NetWorth()).ToList();
@@ -250,7 +300,8 @@ namespace BankAlHazz.UI
             Ui.Card(body, 0, 0, 1640, 860);
             Ui.Img(body, "ui_glow", half * 1.27f, 190, 640, 560, UITheme.Gold500);
             Ui.Img(body, "icon_trophy", half * 1.27f, 210, 320, 320);
-            Ui.Txt(body, mine ? Localization.Get("you_win") : Localization.Get("winner") + ": " + winner.DisplayName, half * 1.27f, -45, 540, 160, UITheme.H1 - 8, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Txt(body, mine ? Localization.Get("you_win") : Localization.Get("winner") + ": " + winner.DisplayName, half * 1.27f, coins > 0 ? 20 : -45, 540, 160, UITheme.H1 - 8, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            if (coins > 0) StoreScreen.Balance(body, "icon_coin", "+" + Localization.Number(coins), half * 1.27f, -83, 260);
             Ui.Btn(body, Localization.Get(againKey), half * 1.27f, -195, 440, 124, UITheme.Primary600, again, "icon_play");
             Ui.Btn(body, Localization.Get("leave"), half * 1.27f, -335, 380, 108, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
             var rows = Ui.Group(body, "rows", -half * .82f, 0, 1, .5f, .5f);

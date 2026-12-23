@@ -21,7 +21,8 @@ namespace UnityEngine
         public static implicit operator Vector2(Vector3 v) => new Vector2(v.x, v.y);
         public static Vector2 LerpUnclamped(Vector2 a, Vector2 b, float k) => a + (b - a) * k;
     }
-    public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } }
+    public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 Lerp(Vector3 a, Vector3 b, float k) => new Vector3(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); }
+    public struct Vector4 { public static Vector4 Lerp(Vector4 a, Vector4 b, float k) => a; }
     public struct Quaternion { public float deg; public static Quaternion Euler(float x, float y, float z) => new Quaternion { deg = z }; }
     public struct Rect { public float x, y, width, height; public Rect(float x, float y, float w, float h) { this.x = x; this.y = y; width = w; height = h; } public float xMin => x; public float yMin => y; public float xMax => x + width; public float yMax => y + height; }
     public struct Color
@@ -88,6 +89,7 @@ namespace UnityEngine
         public Transform parent; public readonly List<Transform> kids = new(); public Vector3 localScale = new Vector3(1, 1, 1); public Quaternion localRotation;
         public int childCount => kids.Count; public Transform GetChild(int i) => kids[i];
         public void SetParent(Transform p, bool keep) { if (parent is null) World.Roots.Remove(this); else parent.kids.Remove(this); parent = p; p.kids.Add(this); }
+        public Vector3 TransformPoint(Vector3 p) => p; public Vector3 InverseTransformPoint(Vector3 p) => p; // the preview lays things on the table itself
         public void SetAsLastSibling() { parent.kids.Remove(this); parent.kids.Add(this); }
     }
     public class RectTransform : Transform
@@ -220,14 +222,14 @@ namespace UnityEngine.EventSystems
 namespace UnityEngine.UI
 {
     public class Graphic : MonoBehaviour { public Color color = Color.white; public bool raycastTarget = true; public RectTransform rectTransform => (RectTransform)transform; }
-    public struct UIVertex { public Vector3 position; }
+    public struct UIVertex { public Vector3 position; public Vector4 uv0; }
     public class BaseMeshEffect : MonoBehaviour { public bool IsActive() => true; public virtual void ModifyMesh(VertexHelper vh) { } }
     public class Shadow : BaseMeshEffect { public Color effectColor; public Vector2 effectDistance; }
     public class VertexHelper
     {
         public readonly List<(Vector3 p, float a, Vector2 uv)> verts = new(); public readonly List<int> tris = new();
         public int currentVertCount => verts.Count; public void PopulateUIVertex(ref UIVertex v, int i) => v.position = verts[i].p; public void SetUIVertex(UIVertex v, int i) => verts[i] = (v.position, verts[i].a, verts[i].uv);
-        public void Clear() { verts.Clear(); tris.Clear(); } public void AddVert(Vector3 p, Color c, Vector2 uv) => verts.Add((p, c.a, uv)); public void AddTriangle(int a, int b, int c) { tris.Add(a); tris.Add(b); tris.Add(c); }
+        public void Clear() { verts.Clear(); tris.Clear(); } public void AddVert(Vector3 p, Color c, Vector2 uv) => verts.Add((p, c.a, uv)); public void AddVert(UIVertex v) => verts.Add((v.position, 1, default)); public void AddTriangle(int a, int b, int c) { tris.Add(a); tris.Add(b); tris.Add(c); }
     }
     public class MaskableGraphic : Graphic { public virtual Texture mainTexture => null; public void SetVerticesDirty() { } protected virtual void OnPopulateMesh(VertexHelper vh) { } }
     public class Image : Graphic { public enum Type { Simple, Sliced } public Sprite sprite; public Type type; public float pixelsPerUnitMultiplier = 1; public bool preserveAspect; }

@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -48,6 +49,7 @@ namespace BankAlHazz.UI
             // The scene has a camera but nothing that listens: without this the game is silent.
             if (Camera.main.GetComponent<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
             Sfx.Init(gameObject);
+            Device.CoverCameraHole();
 
             var canvasObject = new GameObject("Canvas", typeof(RectTransform));
             canvasObject.transform.SetParent(transform, false);
@@ -86,16 +88,32 @@ namespace BankAlHazz.UI
         public void ShowMenu() => Open<MenuScreen>("Menu");
         public void ShowOnline() => Open<OnlineScreen>("Online");
 
+        /// <summary>The store, and back to the screen it was opened from.</summary>
+        public void ShowStore(StoreShelf shelf)
+        {
+            Action back = screen != null && screen.GetComponent<OnlineScreen>() != null ? ShowOnline : (Action)ShowMenu;
+            StoreScreen.Shelf = shelf;
+            Open<StoreScreen>("Store").Back = back;
+        }
+
+        /// <summary>Android puts its bars back after another app was in front.</summary>
+        private void OnApplicationFocus(bool on) { if (on) Device.CoverCameraHole(); }
+
         /// <summary>A match against the computer with the choices of the menu.</summary>
         public void ShowMatch()
         {
             var plan = new MatchPlan { BoardSize = Setup.BoardSize, Minutes = Setup.Minutes, Seed = MatchAction.NewSeed() };
-            for (int i = 0; i <= Setup.Opponents; i++)
-                plan.Seats.Add(new SeatPlan { IsAI = i > 0, Avatar = MenuScreen.Avatars[(Setup.Avatar + i) % 4] });
+            plan.Seats.Add(Profile.Seat("", MenuScreen.Avatars[Setup.Avatar]));
+            for (int i = 1; i <= Setup.Opponents; i++)
+                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + i) % 4], Vehicle = Account.ComputerVehicle(plan.Seats) });
             Play(new LocalLink(plan));
         }
 
-        public void Play(IMatchLink link) => Open<MatchScreen>("Match").Link = link;
+        public void Play(IMatchLink link)
+        {
+            Profile.Enter(link);
+            Open<MatchScreen>("Match").Link = link;
+        }
 
         /// <summary>Build the match again from its first decision.</summary>
         public void Replay(MatchScreen old)
@@ -114,6 +132,8 @@ namespace BankAlHazz.UI
             var session = link as RoomSession;
             if (session == null) { ShowMatch(); return; }
             session.CloseMatch();
+            // the next match needs a ticket too, and the cards that are left
+            session.ShowMe(Profile.Seat("", ""));
             ShowOnline();
         }
 

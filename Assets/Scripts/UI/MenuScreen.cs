@@ -28,6 +28,10 @@ namespace BankAlHazz.UI
             Ui.Logo(transform, side, size.height / 2 + 200, 610, true, .5f, 0);
             Characters(Ui.Group(transform, "characters", side, 0, .93f, .5f, 0), 195, setup.Avatar, i => { setup.Avatar = i; Build(); });
 
+            // What the player drives and the table they play on; both are changed in the store.
+            Thing("your_vehicle", "pawn_" + Profile.Mine.Ride, 118, side + 384 * Ui.Dir, StoreShelf.Vehicles);
+            Thing("your_table", "table_" + Profile.Mine.Table, 138, side - 384 * Ui.Dir, StoreShelf.Tables);
+
             // The other half: the choices and the way into a match.
             panel = Ui.Group(transform, "choices", -side, size.height / 2 - 540, 1, .5f, 0);
             Ui.Card(panel, 0, 478, 900, 836);
@@ -39,13 +43,28 @@ namespace BankAlHazz.UI
             Ui.Btn(panel, Localization.Get("online") + (online ? "" : " - " + Localization.Get("soon")), -256 * Ui.Dir, 164, 340, 116, online ? UITheme.Success : UITheme.SurfaceAlt,
                 () => { if (online) App.Instance.ShowOnline(); }, null, .5f, .5f, online ? Color.white : UITheme.InkMuted);
 
-            Ui.Btn(panel, Localization.Pick("English", "عربي"), 330 * Ui.Dir, 984, 230, 80, UITheme.Surface, () =>
+            Ui.Btn(panel, Localization.Get("store"), 78 * Ui.Dir, 984, 250, 88, UITheme.Gold500, () => App.Instance.ShowStore(StoreScreen.Shelf), "icon_shopping", .5f, .5f, UITheme.Primary900);
+            if (Profile.Mine.GiftReady(Profile.Today)) Ui.Img(panel, "icon_gift", 78 * Ui.Dir - 112 * Ui.Dir, 1022, 62, 62);
+            StoreScreen.Balance(panel, "icon_coin", Localization.Number(Profile.Mine.Coins), -172 * Ui.Dir, 984, 224);
+
+            Ui.Btn(panel, Localization.Pick("English", "عربي"), 330 * Ui.Dir, 984, 220, 80, UITheme.Surface, () =>
             {
                 Localization.Current = Localization.Current == Language.Arabic ? Language.English : Language.Arabic;
                 Build();
             }, null, .5f, .5f, UITheme.Primary700);
             Ui.IconBtn(panel, "icon_sound", -390 * Ui.Dir, 984, 96, () => { Sfx.Muted = !Sfx.Muted; Build(); });
             if (Sfx.Muted) Ui.Img(panel, "ui_pill", -390 * Ui.Dir, 984, 90, 12, UITheme.Danger).transform.localRotation = Quaternion.Euler(0, 0, 45);
+        }
+
+        /// <summary>A round picture of something the player uses, with its name under it. Opens its shelf in the store.</summary>
+        private void Thing(string key, string art, float size, float x, StoreShelf shelf)
+        {
+            const float y = 520;
+            Ui.Img(transform, "ui_circle", x, y, 160, 160, UITheme.Gold500, .5f, 0);
+            Ui.Clickable(Ui.Img(transform, "ui_circle", x, y, 147, 147, UITheme.Surface, .5f, 0), () => App.Instance.ShowStore(shelf), false);
+            Ui.Img(transform, art, x, y, size, size, null, .5f, 0);
+            Ui.Img(transform, "ui_pill", x, y - 84, 164, 48, UITheme.Primary700, .5f, 0);
+            Ui.Txt(transform, Localization.Get(key), x, y - 83, 156, 50, 27, Color.white, TextAnchor.MiddleCenter, true, .5f, 0);
         }
 
         /// <summary>The display can still be turning when the game opens.</summary>

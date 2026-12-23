@@ -19,11 +19,12 @@ UnityEngine.Random.Rng = new System.Random(seed);
 World.Advance = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, float>>>(File.ReadAllText(outDir + "/advance.json"))
     .ToDictionary(f => f.Key, f => f.Value.ToDictionary(g => (char)int.Parse(g.Key), g => g.Value));
 Localization.Current = args[4] == "en" ? Language.English : Language.Arabic;
-var rng = new System.Random(seed); var fate = new System.Random(seed); MatchAction.NewSeed = () => fate.Next(1, int.MaxValue); var shots = new Dictionary<string, object>();
+var rng = new System.Random(seed); var fate = new System.Random(seed); MatchAction.NewSeed = () => fate.Next(1, int.MaxValue); var shots = new Dictionary<string, object>(); var laidRoots = new Dictionary<Transform, float[]>();
 
 typeof(App).GetMethod("Boot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
 App.Instance.Setup.Opponents = int.Parse(args[5]); App.Instance.Setup.BoardSize = int.Parse(args[6]); App.Instance.Setup.Minutes = int.Parse(args[7]);
 for (int i = 0; i < 26; i++) World.Frame(); Shot("01-menu");
+if (args.Length <= 8) Shopping();
 if (args.Length > 8 && args[8] == "poses") { OnlineRun.Poses(Shot); Save(); return; }
 if (args.Length > 8) { OnlineRun.Go(args[8], rng, Shot); Save(); return; }
 App.Instance.ShowMatch(); World.Frame();
@@ -66,7 +67,7 @@ for (; frame < 400000; frame++)
     if (top == null) Shot(game.CurrentPlayer.InJail ? "10-jail" : "02-table");
     var pool = World.Active(new[] { top ?? Find("panel") }).Where(t => t.gameObject.GetComponent<Button>() != null && t.gameObject.name != "tile").ToList();
     // Do not let the monkey spend the match opening lists.
-    if (top == null && rng.Next(6) > 0) pool = pool.Take(pool.Count - 2).ToList();
+    if (top == null && rng.Next(6) > 0) pool = pool.Take(pool.Count - 3).ToList();
     if (pool.Count == 0) throw new Exception("Nothing to press: the match is stuck");
     pool[rng.Next(pool.Count)].gameObject.GetComponent<Button>().onClick.go(); clicks++;
 }
@@ -75,18 +76,35 @@ World.Frame();
 Save();
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
 
+// every shelf of the store, bought and used
+void Shopping()
+{
+    var mine = Profile.Mine;
+    foreach (StoreShelf shelf in Enum.GetValues(typeof(StoreShelf)))
+    {
+        App.Instance.ShowStore(shelf); World.Frame(); World.Frame();
+        if (shelf == StoreShelf.Cards) { mine.TakeGift(Profile.Today); mine.Pack("s"); mine.Pack("g"); App.Instance.ShowStore(shelf); World.Frame(); World.Frame(); }
+        Shot("30-store-" + shelf);
+        foreach (var t in World.Active(World.Roots).Where(t => t.gameObject.GetComponent<Button>() != null && t.parent.gameObject.name == "item").ToList()) if (!t.dead) { t.gameObject.GetComponent<Button>().onClick.go(); World.Frame(); }
+    }
+    for (int i = 0; i < 40; i++) mine.TakeGift(Profile.Today + 1 + i); // savings
+    string[] tables = { "wood", "indigo", "marble", "khayameya", "arabesque" }, rides = { "bicycle", "scooter", "private_jet", "limousine" };
+    foreach (string id in new[] { tables[seed % 5], rides[seed % 4] }) { mine.Buy(id); mine.Use(id); }
+    App.Instance.ShowMenu(); World.Frame(); World.Frame(); Shot("31-menu-after");
+}
 void Call(string n) => typeof(MatchScreen).GetMethod(n, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, null);
 void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? args[8] : args[5])}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));
 
 string Kind(Transform d)
 {
     bool Has(string n) => World.Active(new[] { d }).Any(t => t.gameObject.name == n);
-    if (Has("icon_trophy")) return "99-winner"; if (Has("money_set")) return "11-auction"; if (Has("tap") || Has("chance_card") || Has("community_card")) return "09-card";
+    if (Has("icon_trophy")) return "99-winner"; if (Has("hand")) return "16-hand"; if (Has("money_set")) return "11-auction"; if (Has("tap") || Has("chance_card") || Has("community_card")) return "09-card";
     if (Has("window")) return asking() && !World.Active(new[] { d }).Any(t => t.gameObject.GetComponent<Text>()?.text.Contains(ArabicShaper.Shape(Localization.Get("owner"))) == true) ? "07-city" : "12-city-manage";
     return Has("face_banker_concept") ? "13-scores" : "14-my-cities";
     bool asking() => (bool)Field("choiceOpen");
 }
 
+// a point of a graphic lying on the table: screen place after the perspective
 void Shot(string name)
 {
     if (shots.ContainsKey(name)) return;
@@ -109,6 +127,33 @@ void Shot(string name)
             {
                 float w = size.x * Math.Abs(m[0]) / 2, h = size.y * Math.Abs(m[3]) / 2; var n = new[] { m[4] - w, m[5] - h, m[4] + w, m[5] + h };
                 clip = clip == null ? n : new[] { Math.Max(clip[0], n[0]), Math.Max(clip[1], n[1]), Math.Min(clip[2], n[2]), Math.Min(clip[3], n[3]) };
+            }
+            if (t.gameObject.name is "slab" or "edge" or "face" or "flags") laidRoots[t] = m;
+            var laid = t.gameObject.GetComponent<Laid>();
+            if (laid is not null)
+            {
+                var R = laidRoots[laid.Root]; float det = R[0] * R[3] - R[1] * R[2];
+                float[] To(float px, float py) // a place on the graphic, y down
+                {
+                    float sx = m[0] * px + m[2] * py + m[4] - R[4], sy = m[1] * px + m[3] * py + m[5] - R[5];
+                    var q = TableBoard.Lay(new Vector2((R[3] * sx - R[2] * sy) / det, -(R[0] * sy - R[1] * sx) / det)) + laid.Drop;
+                    return new[] { R[0] * q.x - R[2] * q.y + R[4], R[1] * q.x - R[3] * q.y + R[5] };
+                }
+                var li = t.gameObject.GetComponent<Image>(); var lt = t.gameObject.GetComponent<Text>();
+                if (li is not null)
+                {
+                    const int N = 4; var vs = new List<float[]>(); var ts = new List<int>(); bool solid = li.sprite.name.StartsWith("ui_") && li.sprite.name != "ui_circle";
+                    for (int r = 0; r <= N; r++) for (int k = 0; k <= N; k++) { float u = (float)k / N, v = (float)r / N; var q = To((u - .5f) * size.x, (v - .5f) * size.y); vs.Add(new[] { q[0], q[1], solid ? .3f + .4f * u : u, solid ? .3f + .4f * v : v, 1f }); }
+                    for (int r = 0; r < N; r++) for (int k = 0; k < N; k++) { int o = r * (N + 1) + k; ts.AddRange(new[] { o, o + 1, o + N + 1, o + 1, o + N + 2, o + N + 1 }); }
+                    items.Add(new { m = new float[] { 1, 0, 0, 1, 0, 0 }, w = size.x, h = size.y, clip, c = C(li.color, alpha), art = li.sprite.name, mesh = vs, tris = ts });
+                }
+                else if (lt is not null && lt.text != "")
+                {
+                    float[] o = To(0, 0), x1 = To(1, 0), y1 = To(0, 1);
+                    items.Add(new { m = new[] { x1[0] - o[0], x1[1] - o[1], y1[0] - o[0], y1[1] - o[1], o[0], o[1] }, w = size.x, h = size.y, clip, c = C(lt.color, alpha), text = lt.text, font = lt.font.name, size = lt.fontSize, align = lt.alignment.ToString(), arc = t.gameObject.GetComponent<ArcText>()?.Radius ?? 0 });
+                }
+                foreach (var k in t.kids) Walk(k, m, alpha, clip);
+                return;
             }
             var img = t.gameObject.GetComponent<Image>(); var txt = t.gameObject.GetComponent<Text>();
             if (img is not null && alpha > .01f) items.Add(new { m, w = size.x, h = size.y, clip, c = C(img.color, alpha), art = img.sprite?.name, slice = img.type == Image.Type.Sliced ? img.sprite.border / img.pixelsPerUnitMultiplier : 0, border = img.sprite?.border, fit = img.preserveAspect });

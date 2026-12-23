@@ -56,7 +56,7 @@ namespace BankAlHazz
     /// </summary>
     public class RoomSession : IMatchLink
     {
-        public const string Protocol = "1";
+        public const string Protocol = "2";
         private const int PageLength = 1800, MaxPages = 13;
         private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
         private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry
@@ -83,14 +83,14 @@ namespace BankAlHazz
 
         // ---- getting in ---------------------------------------------------------
 
-        public static void Create(ILobbyService s, string name, string avatar, Action<RoomSession, string> done)
+        public static void Create(ILobbyService s, SeatPlan me, Action<RoomSession, string> done)
         {
             var data = new Dictionary<string, string> { { "v", Protocol }, { "size", "40" }, { "minutes", "60" }, { "ai", "0" }, { "m", "0" }, { "plan", "" } };
-            s.Create(GameConfig.MaxPlayingSeats, data, Card(name, avatar), Entered(s, done));
+            s.Create(GameConfig.MaxPlayingSeats, data, Card(me), Entered(s, done));
         }
 
-        public static void Join(ILobbyService s, string code, string name, string avatar, Action<RoomSession, string> done) =>
-            s.Join(CleanCode(code), Card(name, avatar), Entered(s, done));
+        public static void Join(ILobbyService s, string code, SeatPlan me, Action<RoomSession, string> done) =>
+            s.Join(CleanCode(code), Card(me), Entered(s, done));
 
         /// <summary>Back into a room this phone was in before the app closed.</summary>
         public static void Return(ILobbyService s, string lobbyId, Action<RoomSession, string> done) => s.Get(lobbyId, 0, Entered(s, done));
@@ -108,8 +108,8 @@ namespace BankAlHazz
             done(new RoomSession(s, l), null);
         };
 
-        private static Dictionary<string, string> Card(string name, string avatar) =>
-            new Dictionary<string, string> { { "name", PlayerName.Clean(name) }, { "avatar", avatar }, { "req", "" }, { "t", "0" } };
+        private static Dictionary<string, string> Card(SeatPlan me) =>
+            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "req", "" }, { "t", "0" } };
 
         public static string CleanCode(string raw)
         {
@@ -139,6 +139,9 @@ namespace BankAlHazz
 
         public void Set(string key, int value) { if (IsHost) Write(key, value.ToString()); }
 
+        /// <summary>Tell the room which vehicle and cards this phone will play with next.</summary>
+        public void ShowMe(SeatPlan me) { forMe["ride"] = me.Vehicle; forMe["cards"] = me.Cards; }
+
         private void Write(string key, string value)
         {
             lobby.Data[key] = value; // shown at once, sent with the next write
@@ -150,9 +153,9 @@ namespace BankAlHazz
             if (!CanStart) return;
             var plan = new MatchPlan { BoardSize = BoardSize, Minutes = Minutes, Seed = MatchAction.NewSeed() };
             foreach (var m in lobby.Members)
-                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0] });
+                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]) });
             for (int i = Computers; i > 0; i--)
-                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0] });
+                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0], Vehicle = Account.ComputerVehicle(plan.Seats) });
             for (int i = 0; i < MaxPages; i++) if (lobby["l" + i] != "") Write("l" + i, "");
             Write("plan", plan.Encode());
             Write("m", (Number("m", 0) + 1).ToString());

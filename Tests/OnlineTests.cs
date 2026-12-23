@@ -12,12 +12,14 @@ namespace BankAlHazz.Tests
         private readonly LoopbackCloud cloud = new LoopbackCloud(7);
         private readonly List<RoomSession> rooms = new List<RoomSession>();
 
+        private static SeatPlan Me(string name, string avatar) => new SeatPlan { Name = name, Avatar = avatar, Vehicle = "tuktuk", Cards = "sg" };
+
         private void Run(float seconds) { for (float t = 0; t < seconds; t += .1f) { cloud.Tick(.1f); foreach (var r in rooms.ToList()) r.Tick(.1f); } }
 
         private RoomSession Create(LoopbackCloud.Phone phone)
         {
             RoomSession room = null;
-            RoomSession.Create(phone, "منى", "b", (r, e) => room = r);
+            RoomSession.Create(phone, Me("منى", "b"), (r, e) => room = r);
             Run(1);
             rooms.Add(room);
             return room;
@@ -26,7 +28,7 @@ namespace BankAlHazz.Tests
         private (RoomSession room, string error) Join(LoopbackCloud.Phone phone, string code)
         {
             RoomSession room = null; string error = null;
-            RoomSession.Join(phone, code, "Omar", "a", (r, e) => { room = r; error = e; });
+            RoomSession.Join(phone, code, Me("Omar", "a"), (r, e) => { room = r; error = e; });
             Run(1);
             if (room != null) rooms.Add(room);
             return (room, error);
@@ -112,9 +114,9 @@ namespace BankAlHazz.Tests
         {
             cloud.FailureRate = .1f;
             RoomSession host = null, guest = null;
-            for (int i = 0; host == null; i++) { RoomSession.Create(cloud.Connect("h" + i), "x", "a", (r, e) => host = host ?? r); Run(1); }
+            for (int i = 0; host == null; i++) { RoomSession.Create(cloud.Connect("h" + i), Me("x", "a"), (r, e) => host = host ?? r); Run(1); }
             rooms.Add(host);
-            for (int i = 0; guest == null; i++) { RoomSession.Join(cloud.Connect("g" + i), host.Code, "y", "b", (r, e) => guest = guest ?? r); Run(1); }
+            for (int i = 0; guest == null; i++) { RoomSession.Join(cloud.Connect("g" + i), host.Code, Me("y", "b"), (r, e) => guest = guest ?? r); Run(1); }
             rooms.Add(guest);
             Run(5);
             host.StartMatch(Avatars); host.OpenMatch();

@@ -36,6 +36,7 @@ namespace BankAlHazz.UI
             if (first != null && Mathf.Abs(((RectTransform)transform).rect.width - width) > 1) Build();
             if (Room == null) return;
             if (Room.Closed) { Forget(); problem = "e_closed"; Build(); return; }
+            if (!Room.MatchWaiting && Profile.Mine.Tickets == 0) { Room.Leave(); Forget(); problem = "need_ticket"; Build(); return; }
             if (Room.MatchWaiting) { Room.OpenMatch(); App.Instance.Play(Room); return; }
             if (Look() != drawn) Build();
         }
@@ -94,20 +95,24 @@ namespace BankAlHazz.UI
                 Build();
             });
 
+            // the way to more tickets
+            StoreScreen.Balance(first, "icon_ticket", Profile.Mine.Tickets.ToString(), 150 * Ui.Dir, 1000, 230);
+            Ui.Btn(first, Localization.Get("store"), -130 * Ui.Dir, 1000, 280, 88, UITheme.Gold500, () => App.Instance.ShowStore(StoreShelf.Tickets), "icon_shopping", .5f, .5f, UITheme.Primary900);
+
             string last = PlayerPrefs.GetString(RoomKey, "");
             Ui.Card(second, 0, 545, 984, 890, null);
             Ui.Txt(second, Localization.Get("your_name"), 0, 938, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true);
             Field(850, playerName, "no_name", "name");
-            Ui.Btn(second, Localization.Get(busy ? "connecting" : "create_room"), 0, 700, 880, 128, UITheme.Primary600, () => Enter(done => RoomSession.Create(App.Instance.Service, playerName, Avatar, done)), "icon_house");
+            Ui.Btn(second, Localization.Get(busy ? "connecting" : "create_room"), 0, 700, 880, 128, UITheme.Primary600, () => Enter(done => RoomSession.Create(App.Instance.Service, Profile.Seat(playerName, Avatar), done)), "icon_house");
             Ui.Txt(second, Localization.Get("or"), 0, 598, 200, 50, UITheme.Body, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
             Field(500, code, "type_code", "code");
             Ui.Btn(second, Localization.Get("join"), 0, 360, 880, 120, code.Length >= 6 ? UITheme.Success : UITheme.InkMuted, () =>
             {
-                if (code.Length >= 6) Enter(done => RoomSession.Join(App.Instance.Service, code, playerName, Avatar, done));
+                if (code.Length >= 6) Enter(done => RoomSession.Join(App.Instance.Service, code, Profile.Seat(playerName, Avatar), done));
                 else Type("code");
             }, "icon_key");
             if (last != "")
-                Ui.Btn(second, Localization.Get("return_match"), 0, 200, 880, 96, UITheme.SurfaceAlt, () => Enter(done => RoomSession.Return(App.Instance.Service, last, done)), null, .5f, .5f, UITheme.Primary700);
+                Ui.Btn(second, Localization.Get("return_match"), 0, 200, 880, 96, UITheme.SurfaceAlt, () => Enter(done => RoomSession.Return(App.Instance.Service, last, done), false), null, .5f, .5f, UITheme.Primary700);
             if (problem == null) return;
             Ui.Img(second, "ui_pill", 0, 55, 940, 84, UITheme.Danger);
             Ui.Txt(second, Localization.Get(problem), 0, 57, 880, 84, UITheme.Body, Color.white, TextAnchor.MiddleCenter, true);
@@ -143,9 +148,10 @@ namespace BankAlHazz.UI
             Build();
         }
 
-        private void Enter(Action<Action<RoomSession, string>> how)
+        private void Enter(Action<Action<RoomSession, string>> how, bool needsTicket = true)
         {
             if (busy) return;
+            if (needsTicket && Profile.Mine.Tickets == 0) { problem = "need_ticket"; Build(); return; }
             if (playerName == "") { problem = "need_name"; Build(); return; }
             busy = true;
             problem = null;
@@ -250,6 +256,47 @@ namespace BankAlHazz.UI
 
     public static class Device
     {
+        /// <summary>
+        /// Draw behind the camera hole. Unity asks for a mode that only Android 11 and
+        /// later know; Android 9 and 10 need the older one, and Huawei phones their own
+        /// flag as well. Without it these phones leave a black bar beside the camera.
+        /// </summary>
+        public static void CoverCameraHole()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            int version;
+            using (var build = new AndroidJavaClass("android.os.Build$VERSION")) version = build.GetStatic<int>("SDK_INT");
+            if (version < 26 || version > 29) return;
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            {
+                var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
+                {
+                    try
+                    {
+                        using (var window = activity.Call<AndroidJavaObject>("getWindow"))
+                        using (var look = window.Call<AndroidJavaObject>("getAttributes"))
+                        {
+                            if (version >= 28) look.Set("layoutInDisplayCutoutMode", 1); // short edges
+                            try
+                            {
+                                using (var huawei = new AndroidJavaObject("com.huawei.android.view.LayoutParamsEx", look))
+                                    huawei.Call("addHwFlags", 0x00010000);
+                            }
+                            catch (Exception) { } // not a Huawei phone
+                            window.Call("setAttributes", look);
+                            // full screen, both bars hidden, and laid out under them
+                            using (var decor = window.Call<AndroidJavaObject>("getDecorView"))
+                                decor.Call("setSystemUiVisibility", 4096 | 1024 | 512 | 256 | 4 | 2);
+                        }
+                    }
+                    catch (Exception e) { Debug.LogWarning("Camera hole: " + e.Message); }
+                    activity.Dispose();
+                }));
+            }
+#endif
+        }
+
         /// <summary>Android's own "send to" list: WhatsApp, Messenger and the rest.</summary>
         public static void Share(string text)
         {

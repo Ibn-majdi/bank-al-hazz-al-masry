@@ -8,7 +8,7 @@ namespace BankAlHazz
     /// <summary>One seat of a match, as agreed before it starts.</summary>
     public class SeatPlan
     {
-        public string Id = "", Name = "", Avatar = "";
+        public string Id = "", Name = "", Avatar = "", Vehicle = "bicycle", Cards = ""; // Cards: helper cards brought along
         public bool IsAI;
     }
 
@@ -27,7 +27,7 @@ namespace BankAlHazz
         {
             var b = new StringBuilder(BoardSize + "|" + Minutes + "|" + Seed);
             foreach (var s in Seats)
-                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name));
+                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name)).Append(',').Append(s.Vehicle).Append(',').Append(s.Cards);
             return b.ToString();
         }
 
@@ -42,8 +42,8 @@ namespace BankAlHazz
             for (int i = 3; i < parts.Length; i++)
             {
                 var f = parts[i].Split(',');
-                if (f.Length != 4) return null;
-                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])) });
+                if (f.Length != 6) return null;
+                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])), Vehicle = Account.Vehicle(f[4]), Cards = PowerCards.Clean(f[5]) });
             }
             return plan;
         }
@@ -74,10 +74,18 @@ namespace BankAlHazz
     public class MatchAction
     {
         // choices
-        public const string Roll = "r", End = "e", Buy = "b", Pass = "p", StayInJail = "s", PayFine = "f", UseCard = "c", OutOfAuction = "o", AutoBuild = "a";
+        public const string Roll = "r", End = "e", Buy = "b", Pass = "p", StayInJail = "s", PayFine = "f", UseCard = "c", OutOfAuction = "o", AutoBuild = "a", Card = "k";
         public const string Bid = "+"; // +10, +50, +100
         // property choices are a letter and a square: h12 house, t12 hotel, x12 sell, m12 mortgage, u12 lift mortgage
         private const string PropertyLetters = "htxmu";
+
+        // helper cards are k and the card's letter, then the number of steps for the one that moves: ks, kg4
+        public static bool IsCard(string choice, out char card, out int steps)
+        {
+            card = choice.Length > 1 && choice[0] == 'k' ? choice[1] : ' ';
+            steps = choice.Length == 3 ? choice[2] - '0' : 0;
+            return PowerCards.All.IndexOf(card) >= 0 && choice.Length == (card == PowerCards.Steps ? 3 : 2);
+        }
 
         /// <summary>A random number nobody can guess; tests replace it to repeat a match.</summary>
         public static Func<int> NewSeed = () => Guid.NewGuid().GetHashCode() & 0xFFFFFF | 1;

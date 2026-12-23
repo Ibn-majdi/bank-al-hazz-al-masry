@@ -10,7 +10,6 @@ namespace BankAlHazz.UI
     /// </summary>
     public class Vehicle : MonoBehaviour
     {
-        private static readonly string[] Kinds = { "bicycle", "scooter", "tuktuk", "car" };
         private const float Rest = 72, Road = 100;
 
         private string kind;
@@ -21,12 +20,12 @@ namespace BankAlHazz.UI
         private float clock, wheels, nextPuff, facing = 1, nose, lift;
         private bool driving;
 
-        public static Vehicle Make(Transform parent, Transform dustLayer, int seat)
+        public static Vehicle Make(Transform parent, Transform dustLayer, int seat, string kind)
         {
             var root = Ui.Node(parent, "pawn", 0, 0, 64, 64);
             var v = root.gameObject.AddComponent<Vehicle>();
-            v.kind = Kinds[seat];
-            v.frames = v.kind == "tuktuk" ? 1 : 4;
+            v.kind = kind;
+            v.frames = kind == "tuktuk" || kind == "private_jet" ? 1 : 4;
             v.dust = dustLayer;
             v.shadow = Ui.Img(root, "ui_glow", 0, -16, 84, 44, new Color(0, 0, .08f, .75f)).rectTransform;
             v.ring = Ui.Img(root, "ui_circle", 0, -14, 58, 32, UITheme.Players[seat]).rectTransform;
@@ -80,6 +79,14 @@ namespace BankAlHazz.UI
                     pitch = Mathf.Sin(clock * 47) * 1.6f + push * 6;
                     lift = Mathf.Abs(Mathf.Sin(clock * 53)) * 1.8f + Mathf.Pow(Mathf.Abs(Mathf.Sin(clock * 7)), 6) * 9 * speed;
                     break;
+                case "limousine": // long and soft: hardly moves at all
+                    pitch = push * 4 + Mathf.Sin(clock * 3) * .8f;
+                    lift = Mathf.Abs(Mathf.Sin(clock * 6)) * 1.2f * speed;
+                    break;
+                case "private_jet": // takes off, banks a little and comes down to brake
+                    pitch = push * 14 + Mathf.Sin(clock * 3) * 2;
+                    lift = 34 * Mathf.Clamp01(speed * 1.6f) + Mathf.Sin(clock * 4) * 3;
+                    break;
                 default: // heavy: lifts its nose to start, dives to brake
                     pitch = push * 8;
                     lift = Mathf.Abs(Mathf.Sin(clock * 13)) * 1.5f * speed;
@@ -94,7 +101,8 @@ namespace BankAlHazz.UI
             if (nextPuff > 0 || Ui.Fast) return;
             nextPuff = kind == "scooter" ? .035f : .07f;
             Vector2 behind = ((RectTransform)transform).anchoredPosition + ahead * (reverse ? 36 : -36) + new Vector2(0, -12);
-            if (kind == "scooter") Fading.Make(dust, "ui_glow", behind, 34, new Color(.35f, .95f, .85f, .75f), .4f, .3f, Vector2.zero);
+            if (kind == "private_jet") Fading.Make(dust, "ui_circle", behind + new Vector2(0, 14 + lift), 13, new Color(1, 1, 1, .7f), .8f, 1.9f, Vector2.zero);
+            else if (kind == "scooter") Fading.Make(dust, "ui_glow", behind, 34, new Color(.35f, .95f, .85f, .75f), .4f, .3f, Vector2.zero);
             else
             {
                 float jitter = Mathf.Sin(clock * 91) * 8;

@@ -31,10 +31,11 @@ namespace BankAlHazz
         /// <summary>Decide whether to buy the property the AI just landed on.</summary>
         public bool ShouldBuy(Player ai, Property property)
         {
-            if (!ai.CanAfford(property.Price)) return false;
+            int price = gameManager.PriceFor(ai, property);
+            if (!ai.CanAfford(price)) return false;
             int reserve = Difficulty == AIDifficulty.Easy ? 400
                 : Difficulty == AIDifficulty.Normal ? 200 : 100;
-            if (ai.Cash - property.Price < reserve && Difficulty != AIDifficulty.Hard)
+            if (ai.Cash - price < reserve && Difficulty != AIDifficulty.Hard)
             {
                 // Easy/Normal keep a cash reserve; Hard will go nearly broke for a set.
                 if (!CompletesSet(ai, property)) return false;
@@ -42,6 +43,32 @@ namespace BankAlHazz
             if (Difficulty == AIDifficulty.Easy) return rng.NextDouble() < 0.7;
             return true;
         }
+
+        /// <summary>The helper card to play now, as a choice of the match, or null.</summary>
+        public string CardToPlay(Player ai)
+        {
+            if (gameManager.CanPlayCard(PowerCards.JailKey)) return Play(PowerCards.JailKey);
+            if (rng.Next(3) == 0) return null; // not always, so it stays a surprise
+            for (int steps = 1; steps <= 6; steps++)
+            {
+                if (!gameManager.CanPlayCard(PowerCards.Steps, steps)) break;
+                var city = board.GetSquare((ai.Position + steps) % board.Size).Property;
+                if (city != null && !city.IsOwned && CompletesSet(ai, city) && ai.CanAfford(city.Price)) return Play(PowerCards.Steps) + steps;
+            }
+            int free = 0, others = 0;
+            foreach (var sq in board.Squares)
+            {
+                if (sq.Property == null) continue;
+                if (sq.Property.Owner == null) free++; else if (sq.Property.Owner != ai) others++;
+            }
+            if (free > 3 && ai.Cash > 350 && gameManager.CanPlayCard(PowerCards.RollAgain)) return Play(PowerCards.RollAgain);
+            if (gameManager.CanRoll && free > 8 && ai.Cash > 250 && gameManager.CanPlayCard(PowerCards.HalfPrice)) return Play(PowerCards.HalfPrice);
+            if (gameManager.CanRoll && others > 5 && gameManager.CanPlayCard(PowerCards.Shield)) return Play(PowerCards.Shield);
+            if (ai.Properties.Count > 4 && gameManager.CanPlayCard(PowerCards.DoubleRent)) return Play(PowerCards.DoubleRent);
+            return null;
+        }
+
+        private static string Play(char card) => MatchAction.Card + card;
 
         /// <summary>Would buying this property complete a colour set?</summary>
         public bool CompletesSet(Player ai, Property property)

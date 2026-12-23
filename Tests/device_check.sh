@@ -52,7 +52,11 @@ shot 1-menu
 W=$(python3 -c "from PIL import Image;print(Image.open('shots/1-menu.png').width)"); H=1080; C=$((W/2+30))
 SIDE=$((W/4)); [ $SIDE -lt 475 ] && SIDE=475; [ $SIDE -gt 560 ] && SIDE=560
 adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8
+tap $((C-SIDE+78)) 96; sleep 4; shot 1a-store      # the store and back
+tap $((C-790)) 78; sleep 4
 tap $((C-SIDE+176)) 916; sleep 12; shot 2-table           # start
+tap 368 1004; sleep 2; shot 2a-hand                 # my helper cards
+tap $C 1040; sleep 2
 tap $((W-229)) 1004; sleep 3; shot 3-dice           # roll
 sleep 9; shot 4-landed
 tap $((C+465)) 460; sleep 4; shot 5-paying          # buy, if offered

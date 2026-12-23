@@ -31,7 +31,7 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
           const L = i.text.split('\n'), lh = i.size * 1.874 * .8, a = i.align.slice(6);
           L.forEach((s, n) => { s = '\u202D' + s; const tw = g.measureText(s).width; g.fillText(s, a === 'Left' ? -w / 2 : a === 'Right' ? w / 2 - tw : -tw / 2, (n - (L.length - 1) / 2) * lh + i.size * .366); });
         } else if (i.mesh) { // a bent picture: draw it triangle by triangle
-          const im = img[i.art], W = im.width, H = im.height;
+          const im = tint(img[i.art], i.c), W = im.width, H = im.height;
           for (let t = 0; t < i.tris.length; t += 3) {
             const [A, B, C] = [0, 1, 2].map(k => i.mesh[i.tris[t + k]]), al = (A[4] + B[4] + C[4]) / 3; if (al <= 0) continue;
             const u0 = A[2] * W, v0 = A[3] * H, u1 = B[2] * W - u0, v1 = B[3] * H - v0, u2 = C[2] * W - u0, v2 = C[3] * H - v0, D = u1 * v2 - u2 * v1;

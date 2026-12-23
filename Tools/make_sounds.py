@@ -110,3 +110,12 @@ hum = sum(a * np.sin(2 * np.pi * f * t + .25 * np.sin(2 * np.pi * 6 * t)) for f,
 save("ride_scooter", hum + wind / np.abs(wind).max() * .8, .22, True)
 save("ride_tuktuk", clear(engine(24, [(165, 1, 38), (430, .9, 60), (910, .7, 90)], .8)), .4, True)
 save("ride_car", clear(engine(62, [(124, 1, 40), (310, .9, 60), (620, .7, 80)], .25)), .33, True)
+t = time(.9); rev = 2 * np.pi * np.cumsum(48 + 40 * np.sin(np.pi * t / .9)) / SR
+save("start_limousine", clear(sum(np.sin(rev * k + k) / k ** .9 for k in range(1, 14))) * np.sin(np.pi * t / .9) ** .8, .36)
+t = time(1.1); up = 2 * np.pi * np.cumsum(500 + 1500 * (t / 1.1) ** 1.4) / SR
+save("start_private_jet", (.5 * np.sin(up) + .2 * np.sin(2.01 * up) + band(noise(1.1), 500, 3200) * .9 * t / 1.1) * np.sin(np.pi * t / 1.1) ** .7, .3)
+save("ride_limousine", clear(engine(48, [(96, 1, 34), (240, .7, 50), (480, .4, 80)], .12)), .27, True)
+t = time(1); air = np.fft.irfft(np.fft.rfft(noise(1)) * np.exp(-((np.arange(SR // 2 + 1) - 1300) / 900.0) ** 2), SR)
+save("ride_private_jet", air / np.abs(air).max() + .16 * np.sin(2 * np.pi * 1980 * t) + .1 * np.sin(2 * np.pi * 2640 * t), .26, True)
+t = time(.9); lift = np.minimum(1, t / .05) * np.exp(-t * 3)
+save("power", sum(np.sin(2 * np.pi * f * np.maximum(0, t - d)) * (t > d) * np.exp(-np.maximum(0, t - d) * 6) for d, f in ((0, 659), (.08, 880), (.16, 1319), (.24, 1760))) + band(noise(.9), 3000, 9000) * lift * .3, .5)

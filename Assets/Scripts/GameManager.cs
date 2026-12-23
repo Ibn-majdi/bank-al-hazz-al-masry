@@ -37,6 +37,8 @@ namespace BankAlHazz
         private int currentPlayerIndex;
         private MatchRuleset ruleset;
         private bool turnRolled; // has the current player rolled this turn?
+        private bool cardPlayed; // one helper card in a turn
+        private int lastSteps;   // how far the last move was: rents of utilities follow it
 
         public MatchRuleset Ruleset => ruleset;
 
@@ -62,12 +64,19 @@ namespace BankAlHazz
             unchecked
             {
                 int h = 17;
-                foreach (var p in Players) h = ((h * 31 + p.SeatIndex) * 31 + p.Cash) * 31 + p.Position + (p.InJail ? 97 : 0) + p.GetOutOfJailFreeCards * 193;
+                foreach (var p in Players) h = ((h * 31 + p.SeatIndex) * 31 + p.Cash) * 31 + p.Position + (p.InJail ? 97 : 0) + p.GetOutOfJailFreeCards * 193 + CardsOf(p) * 389;
                 foreach (var sq in board.Squares)
                     if (sq.Property != null && sq.Property.Owner != null)
                         h = (h * 31 + sq.Index) * 31 + sq.Property.Owner.SeatIndex * 16 + sq.Property.Houses + (sq.Property.HasHotel ? 8 : 0) + (sq.Property.IsMortgaged ? 128 : 0);
                 return (h ^ h >> 12 ^ h >> 22) & 0xFFF;
             }
+        }
+
+        private static int CardsOf(Player p)
+        {
+            int h = (p.Shielded ? 1 : 0) + (p.BuysAtHalf ? 2 : 0) + (p.EarnsDouble ? 4 : 0);
+            foreach (char c in p.Cards) h = unchecked(h * 31 + c);
+            return h;
         }
 
         /// <summary>The match clock ran out; the match ends when this round does.</summary>
@@ -177,6 +186,7 @@ namespace BankAlHazz
         private void BeginTurn()
         {
             turnRolled = false;
+            cardPlayed = false;
             TurnTimeRemaining = TurnTimerSeconds;
         }
 
@@ -237,13 +247,61 @@ namespace BankAlHazz
             TurnTimeRemaining = TurnTimerSeconds;
         }
 
+        // ---- Helper cards ------------------------------------------------
+
+        /// <summary>May the current player play this card now? Steps are only for the card that moves.</summary>
+        public bool CanPlayCard(char card, int steps = 0)
+        {
+            var p = CurrentPlayer;
+            if (!MatchRunning || cardPlayed || p.IsBankrupt || p.Cards.IndexOf(card) < 0) return false;
+            switch (card)
+            {
+                case PowerCards.Shield: return !p.Shielded;
+                case PowerCards.HalfPrice: return !p.BuysAtHalf;
+                case PowerCards.DoubleRent: return !p.EarnsDouble;
+                case PowerCards.RollAgain: return turnRolled && !p.InJail;
+                case PowerCards.Steps: return !turnRolled && !p.InJail && steps >= 1 && steps <= 6;
+                case PowerCards.JailKey: return p.InJail && !turnRolled;
+                default: return false;
+            }
+        }
+
+        public bool PlayCard(char card, int steps = 0)
+        {
+            if (!CanPlayCard(card, steps)) return false;
+            var p = CurrentPlayer;
+            cardPlayed = true;
+            p.Cards = p.Cards.Remove(p.Cards.IndexOf(card), 1);
+            switch (card)
+            {
+                case PowerCards.Shield: p.Shielded = true; break;
+                case PowerCards.HalfPrice: p.BuysAtHalf = true; break;
+                case PowerCards.DoubleRent: p.EarnsDouble = true; break;
+                case PowerCards.RollAgain: turnRolled = false; break;
+                case PowerCards.JailKey: p.InJail = false; p.JailTurns = 0; break;
+                case PowerCards.Steps:
+                    dice.EndTurn(); // doubles before this do not count any more
+                    turnRolled = true;
+                    MoveCurrentPlayer(steps);
+                    break;
+            }
+            return true;
+        }
+
+        private void LogPower(Player player, char card, int amount) =>
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Power, Player = player, Power = card, Amount = amount });
+
+        /// <summary>What this player would pay the Bank for a property they stand on.</summary>
+        public int PriceFor(Player player, Property property) => player.BuysAtHalf ? (property.Price + 1) / 2 : property.Price;
+
         private void MoveCurrentPlayer(int steps)
         {
+            lastSteps = steps;
             int from = CurrentPlayer.Position;
             bool passedGo = CurrentPlayer.Move(steps, board.Size);
             LogMove(CurrentPlayer, from, false);
             if (passedGo) PaySalary(CurrentPlayer);
-            ResolveLanding(CurrentPlayer, board.GetSquare(CurrentPlayer.Position), dice.Total);
+            ResolveLanding(CurrentPlayer, board.GetSquare(CurrentPlayer.Position), lastSteps);
         }
 
         private void LogMove(Player player, int from, bool backwards) =>
@@ -307,6 +365,19 @@ namespace BankAlHazz
                 property.Owner.UtilitiesOwned,
                 diceTotal,
                 property.Owner.OwnsFullSet(board, property.Group));
+            if (rent <= 0) return;
+            if (player.Shielded)
+            {
+                player.Shielded = false;
+                LogPower(player, PowerCards.Shield, rent);
+                return;
+            }
+            if (property.Owner.EarnsDouble)
+            {
+                property.Owner.EarnsDouble = false;
+                rent *= 2;
+                LogPower(property.Owner, PowerCards.DoubleRent, rent);
+            }
             Charge(player, rent, property.Owner);
         }
 
@@ -315,8 +386,10 @@ namespace BankAlHazz
         {
             var sq = board.GetSquare(CurrentPlayer.Position);
             if (sq.Property == null || sq.Property.IsOwned) return false;
-            if (!CurrentPlayer.CanAfford(sq.Property.Price)) return false;
-            CurrentPlayer.BuyProperty(sq.Property);
+            int price = PriceFor(CurrentPlayer, sq.Property);
+            if (!CurrentPlayer.CanAfford(price)) return false;
+            CurrentPlayer.BuyProperty(sq.Property, price);
+            CurrentPlayer.BuysAtHalf = false;
             return true;
         }
 
@@ -424,7 +497,7 @@ namespace BankAlHazz
                     int backFrom = player.Position;
                     player.Move(-3, board.Size);
                     LogMove(player, backFrom, true);
-                    ResolveLanding(player, board.GetSquare(player.Position), dice.Total);
+                    ResolveLanding(player, board.GetSquare(player.Position), lastSteps);
                     break;
                 case ChanceEffect.GoToJail:
                     SendToJail(player);
@@ -499,7 +572,7 @@ namespace BankAlHazz
             player.Position = index;
             LogMove(player, from, false);
             if (passedGo) PaySalary(player);
-            ResolveLanding(player, board.GetSquare(index), dice.Total);
+            ResolveLanding(player, board.GetSquare(index), lastSteps);
         }
 
         private void AdvanceToNearest(Player player, SquareType type)

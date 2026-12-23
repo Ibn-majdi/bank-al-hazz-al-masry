@@ -30,12 +30,13 @@ namespace BankAlHazz.UI
         private readonly List<Image> turnMarks = new List<Image>();
         private readonly Dictionary<Player, LiveFigure> figures = new Dictionary<Player, LiveFigure>();
         private LiveFigure banker;
+        private TableBoard table;
         private List<Player> players;
         private float viewWidth, viewHeight, zoom = 1;
         private Vector2 focus;
         private float clock, lit = 1, talkLeft;
 
-        public void Build(List<Player> seats, float width, float height, Action openScores)
+        public void Build(List<Player> seats, Board board, string tableLook, float width, float height, Action openScores)
         {
             players = new List<Player>(seats);
             viewWidth = width;
@@ -61,6 +62,8 @@ namespace BankAlHazz.UI
                 Ui.Img(paper, "face_" + players[i].AvatarId, 66 * Ui.Dir, y, face - 6, face - 6);
                 boardLines.Add(Ui.Txt(paper, "", -28 * Ui.Dir, y + 1, 124, row, players.Count > 2 ? 34 : 42, UITheme.Primary900, TextAnchor.MiddleCenter, true));
             }
+
+            table = TableBoard.Make(world, board, tableLook);
 
             // Dim the room except the current player's seat, and warm the light there.
             spot = Ui.Node(world, "spot", 0, 0, 0, 0);
@@ -179,6 +182,9 @@ namespace BankAlHazz.UI
             for (int i = 0; i < players.Count; i++)
                 Ui.Set(boardLines[i], players[i].IsBankrupt ? "-" : Localization.Number(cash(players[i])));
         }
+
+        /// <summary>Put the pieces, flags and buildings of the board on the table where they are now.</summary>
+        public void RefreshTable(Func<Player, int> square) => table.Refresh(players, square);
 
         /// <summary>A bankrupt player fades at the table.</summary>
         public void Leave(Player p) => figures[p].color = new Color(1, 1, 1, .35f);

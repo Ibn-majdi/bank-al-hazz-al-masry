@@ -16,7 +16,7 @@ namespace BankAlHazz
         public int SeatIndex;
 
         // Cosmetic only — transport token, never affects gameplay.
-        public string TokenId = "bicycle"; // bicycle | car | luxury_car | scooter | tuktuk | plane
+        public string TokenId = "bicycle"; // a vehicle of Account.Store
         public string AvatarId;
 
         public int Cash = GameConfig.StartingCash;
@@ -27,6 +27,10 @@ namespace BankAlHazz
         public bool InJail;
         public int JailTurns;
         public int GetOutOfJailFreeCards;
+
+        // Helper cards: the hand, and those played that still wait for their moment.
+        public string Cards = "";
+        public bool Shielded, BuysAtHalf, EarnsDouble;
 
         public readonly List<Property> Properties = new List<Property>();
 
@@ -97,9 +101,11 @@ namespace BankAlHazz
         public void Pay(int amount) => Cash -= amount;
         public void Receive(int amount) => Cash += amount;
 
-        public void BuyProperty(Property property)
+        public void BuyProperty(Property property) => BuyProperty(property, property.Price);
+
+        public void BuyProperty(Property property, int price)
         {
-            Pay(property.Price);
+            Pay(price);
             property.Owner = this;
             Properties.Add(property);
         }
