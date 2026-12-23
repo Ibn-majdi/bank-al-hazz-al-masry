@@ -131,9 +131,10 @@ namespace UnityEngine
     public class Texture : Object { }
     public static class Application { public static int targetFrameRate; }
     public static class SleepTimeout { public const int NeverSleep = -1; }
-    public static class Screen { public static int sleepTimeout; public static int width => (int)World.Screen.x; public static int height => (int)World.Screen.y; public static Rect safeArea => new Rect(0, 0, width, height); }
+    public static class Screen { public static int sleepTimeout; public static int width => (int)World.Screen.x; public static int height => (int)World.Screen.y; public static Rect safeArea => new Rect(width > 2100 ? 90 : 0, 0, width > 2100 ? width - 90 : width, height); /* wide phones have a camera hole at one end */ }
     public enum RenderMode { ScreenSpaceOverlay }
     public class Canvas : Behaviour { public RenderMode renderMode; }
+    public class ScrollRect : Behaviour { public RectTransform content, viewport; public bool horizontal; public float scrollSensitivity; }
     public class CanvasGroup : Behaviour { public float alpha = 1; public bool blocksRaycasts = true; }
     public enum TextAnchor { MiddleLeft, MiddleCenter, MiddleRight }
     public enum HorizontalWrapMode { Overflow }

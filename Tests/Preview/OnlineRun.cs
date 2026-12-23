@@ -28,8 +28,8 @@ static class OnlineRun
         var app = World.Active(World.Roots).First(t => t.gameObject.name == "SafeArea");
         foreach (var k in app.kids) k.gameObject.SetActive(false);
         var root = Ui.Fill(app, "poses"); Ui.Paint(root, "ui_glow", UITheme.Primary50).sprite = null;
-        var figures = Enumerable.Range(0, 4).Select(i => LiveFigure.Bust(root, MenuScreen.Avatars[i], 270 - i % 2 * 540, -240 - i / 2 * 560, 480)).ToList();
-        var window = Ui.Node(root, "window", 0, 620, 1080, 680); window.gameObject.AddComponent<RectMask2D>();
+        var figures = Enumerable.Range(0, 4).Select(i => LiveFigure.Bust(root, MenuScreen.Avatars[i], -250 - i % 2 * 440, 20 - i / 2 * 500, 440)).ToList();
+        var window = Ui.Node(root, "window", 480, 0, 900, 1000); window.gameObject.AddComponent<RectMask2D>();
         var room = Ui.Node(window, "room", 330, -260, 1920, 1280); Ui.Img(room, "board_scene_concept", 0, 0, 1920, 1280); var banker = LiveFigure.Banker(room, 1.25f);
         for (int f = 0; f < 180; f++)
         {

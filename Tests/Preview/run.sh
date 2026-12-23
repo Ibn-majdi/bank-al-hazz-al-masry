@@ -15,12 +15,12 @@ P
 dotnet build Tests/Preview -o "$OUT/bin" -v q
 PIDS=""
 play() { dotnet "$OUT/bin/Preview.dll" "$PWD" "$OUT" "$@" & PIDS="$PIDS $!"; }
-play 1 1920 ar 1 40 15
-play 2 2340 en 3 28 15
-play 3 1920 ar 3 40 60
-play 4 2340 ar 2 32 30
+play 1 1920x1080 ar 1 40 15
+play 2 2340x1080 en 3 28 15
+play 3 2400x1080 ar 3 40 60
+play 4 1920x1440 ar 2 32 30
 # phones playing together: a normal match, a lost phone, a host who leaves, one who comes back, a bad connection
-for s in two rejoin hostleaves hostrejoin badnet; do play 5 2340 ar 1 40 15 $s; done
+for s in two rejoin hostleaves hostrejoin badnet; do play 5 2340x1080 ar 1 40 15 $s; done
 for p in $PIDS; do wait $p; done
 if [ "$2" = render ]; then
   PIDS=""

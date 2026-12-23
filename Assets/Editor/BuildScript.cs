@@ -20,7 +20,10 @@ namespace BankAlHazz.EditorTools
             PlayerSettings.companyName = "Ibn Majdi";
             PlayerSettings.productName = "بنك الحظ المصري";
             PlayerSettings.SetApplicationIdentifier(android, "com.ibnmajdi.bankalhazz");
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            // Always on its side, whichever way round the phone is held.
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // whatever the image has

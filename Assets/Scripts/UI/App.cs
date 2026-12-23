@@ -24,6 +24,8 @@ namespace BankAlHazz.UI
         public RoomSession Room;
 
         private RectTransform root;
+        /// <summary>The part of the display that is clear of the camera hole.</summary>
+        public RectTransform SafeArea => root;
         private Rect fitted;
         private GameObject screen;
 
@@ -53,7 +55,7 @@ namespace BankAlHazz.UI
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             var scaler = canvasObject.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1080, 1920);
+            scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             canvasObject.AddComponent<GraphicRaycaster>();
 
@@ -118,7 +120,7 @@ namespace BankAlHazz.UI
         private void Update()
         {
             Rect safe = Screen.safeArea;
-            if (safe.y != fitted.y || safe.height != fitted.height || safe.width != fitted.width) FitScreen();
+            if (safe.x != fitted.x || safe.y != fitted.y || safe.height != fitted.height || safe.width != fitted.width) FitScreen();
             Room?.Tick(Time.deltaTime);
         }
 

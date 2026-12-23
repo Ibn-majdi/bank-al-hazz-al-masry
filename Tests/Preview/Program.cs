@@ -1,4 +1,4 @@
-// preview <repo> <out> <seed> <height> <ar|en> <opponents> <board> <minutes>
+// preview <repo> <out> <seed> <width>x<height> <ar|en> <opponents> <board> <minutes>
 // Plays one whole match by pressing random visible buttons, and saves the first
 // picture of every kind of moment. Any exception or missing glyph fails the run.
 using System;
@@ -14,7 +14,7 @@ using UnityEngine.UI;
 
 World.Repo = args[0];
 string outDir = args[1]; int seed = int.Parse(args[2]);
-World.Screen = new Vector2(1080, float.Parse(args[3]));
+World.Screen = new Vector2(float.Parse(args[3].Split('x')[0]), float.Parse(args[3].Split('x')[1]));
 UnityEngine.Random.Rng = new System.Random(seed);
 World.Advance = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, float>>>(File.ReadAllText(outDir + "/advance.json"))
     .ToDictionary(f => f.Key, f => f.Value.ToDictionary(g => (char)int.Parse(g.Key), g => g.Value));
@@ -33,7 +33,7 @@ object Field(string n) => typeof(MatchScreen).GetField(n, BindingFlags.NonPublic
 var boardView = (BoardView)Field("boardView"); var dialogs = (Dialogs)Field("dialogs");
 Transform Find(string name) => World.Active(World.Roots).LastOrDefault(t => t.gameObject.name == name);
 
-int driven = 0, frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
+int managed = 0, driven = 0, frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
 for (; frame < 400000; frame++)
 {
     World.Frame();
@@ -47,6 +47,13 @@ for (; frame < 400000; frame++)
         if (++driven % 2 == 0) Shot($"drive-{driven:0000}");
         if (driven >= int.Parse(road)) { Save(); return; }
     }
+    // the sheet with all the news, once there is something on it
+    if (frame == 2400) Call("OpenSheet"); if (frame == 2420) Shot("15-news"); if (frame == 2440) Call("CloseSheet"); if (frame == 2460 && Find("sheet-card") != null) throw new Exception("The sheet stayed open");
+    // the owner's view of a city that can be built on or mortgaged
+    var mine = game.Players[0].Properties.LastOrDefault(q => q.IsStreet);
+    if (!shots.ContainsKey("12-city-manage") && managed == 0 && frame > 6000 && asking && top == null && mine != null && (bool)Field("canManage"))
+    { typeof(MatchScreen).GetMethod("OpenCity", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, new object[] { mine }); managed = 1; continue; }
+    if (managed > 0 && top != null && ++managed == 18) Shot("12-city-manage");
     dialogFrames = top != null ? dialogFrames + 1 : 0;
     if (dialogFrames == 20) dialogKind = Kind(top);
     if (dialogFrames == 20) Shot(dialogKind);
@@ -68,6 +75,7 @@ World.Frame();
 Save();
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
 
+void Call(string n) => typeof(MatchScreen).GetMethod(n, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, null);
 void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? args[8] : args[5])}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));
 
 string Kind(Transform d)

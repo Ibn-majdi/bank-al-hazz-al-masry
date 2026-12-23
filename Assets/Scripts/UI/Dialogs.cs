@@ -21,12 +21,12 @@ namespace BankAlHazz.UI
             Close();
             layer = Ui.Fill(transform, "dialog");
             var dim = Ui.Fill(layer, "dim");
-            dim.sizeDelta = new Vector2(600, 600); // also behind the camera hole and the gesture bar
+            dim.sizeDelta = new Vector2(900, 600); // also behind the camera hole and the gesture bar
             var img = Ui.Paint(dim, "ui_glow", new Color(.05f, .09f, .2f, .6f));
             img.sprite = null; // plain colour
             if (onBackdrop != null) Ui.Clickable(img, onBackdrop, false);
             else img.raycastTarget = true;
-            var body = Ui.Node(layer, "body", 0, 0, 1080, 1920);
+            var body = Ui.Node(layer, "body", 0, 0, 1920, 1080);
             App.Instance.StartCoroutine(Ui.PopIn(body));
             return body;
         }
@@ -40,8 +40,13 @@ namespace BankAlHazz.UI
 
         // ---- city card -------------------------------------------------------
 
-        private static void CityCard(Transform body, Property p, float y)
+        // The card on one side and what to do about it on the other, by the right thumb.
+        private const float CardX = -245, SideX = 465;
+
+        private static void CityCard(Transform dialog, Property p)
         {
+            const float y = 0;
+            var body = Ui.Group(dialog, "city", CardX, 0, 1.06f, .5f, .5f);
             const float w = 860, h = 907;
             Ui.Img(body, "ui_shadow", 0, y - 14, w + 50, h + 40, new Color(0, 0, .1f, .5f));
             Color tint = UITheme.Group(p.Group);
@@ -100,11 +105,11 @@ namespace BankAlHazz.UI
         public void OfferCity(Property p, Player buyer, Action<bool> answer)
         {
             var body = Open();
-            CityCard(body, p, 130);
+            CityCard(body, p);
             bool can = buyer.CanAfford(p.Price);
-            Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(p.Price)) : Localization.Get("cant_afford"), 190 * Ui.Dir, -430, 500, 124,
+            Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(p.Price)) : Localization.Get("cant_afford"), SideX, 80, 470, 136,
                 can ? UITheme.Success : UITheme.InkMuted, () => { if (can) answer(true); }, can ? "icon_coin" : null);
-            Ui.Btn(body, Localization.Get("pass"), -265 * Ui.Dir, -430, 360, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
+            Ui.Btn(body, Localization.Get("pass"), SideX, -90, 470, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
         }
 
         /// <summary>What the owner may do with a property now, in the letters of MatchAction.</summary>
@@ -122,20 +127,19 @@ namespace BankAlHazz.UI
         public void ShowCity(Property p, Player viewer, GameManager game, Bank bank, bool canManage, Action<char> act)
         {
             var body = Open(Close);
-            CityCard(body, p, 170);
+            CityCard(body, p);
             string owner = p.Owner == null ? Localization.Get("no_owner") : p.Owner.DisplayName;
-            Ui.Txt(body, Localization.Get("owner") + ": " + owner + (p.IsMortgaged ? " - " + Localization.Get("mortgaged") : ""), 0, 670, 900, 60, UITheme.H3, Color.white, TextAnchor.MiddleCenter, true);
-            float y = -370;
+            Ui.Txt(body, Localization.Get("owner") + ": " + owner + (p.IsMortgaged ? " - " + Localization.Get("mortgaged") : ""), SideX, 330, 470, 130, UITheme.H3, Color.white, TextAnchor.MiddleCenter, true);
+            float y = 170;
             string actions = canManage && p.Owner == viewer ? Actions(p, viewer, game, bank) : "";
             for (int i = 0; i < actions.Length; i++)
             {
                 char what = actions[i];
                 string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? "sell_house" : what == 'm' ? "mortgage" : "unmortgage";
-                float x = actions.Length == 1 ? 0 : (i % 2 == 0 ? 220 : -220) * Ui.Dir;
-                Ui.Btn(body, Localization.Get(key), x, y - i / 2 * 130, 410, 108, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what));
+                Ui.Btn(body, Localization.Get(key), SideX, y - i * 132, 430, 112, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what));
             }
-            y -= (actions.Length + 1) / 2 * 130;
-            Ui.Btn(body, Localization.Get("close"), 0, y, 340, 100, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
+            y -= actions.Length * 132;
+            Ui.Btn(body, Localization.Get("close"), SideX, y, 340, 100, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
         }
 
         // ---- lists -------------------------------------------------------------
@@ -143,15 +147,16 @@ namespace BankAlHazz.UI
         public void ShowMyCities(Player me, Action<Property> open)
         {
             var body = Open(Close);
-            float h = 340 + Mathf.Max(2, (me.Properties.Count + 3) / 4) * 165;
-            Ui.Card(body, 0, 0, 1000, h, UITheme.Bg);
-            Ui.Txt(body, Localization.Get("my_cities"), 0, h / 2 - 70, 900, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            float h = 175 + Mathf.Max(2, (me.Properties.Count + 5) / 6) * 165;
+            Ui.Card(body, 0, 0, 1500, h, UITheme.Bg);
+            Ui.Txt(body, Localization.Get("my_cities"), 0, h / 2 - 66, 900, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(body, Localization.Get("close"), -600 * Ui.Dir, h / 2 - 68, 240, 88, UITheme.Primary600, Close);
             var mine = me.Properties.OrderBy(p => p.IsStreet ? 0 : 1).ThenBy(p => p.Price).ToList();
             if (mine.Count == 0) Ui.Txt(body, Localization.Get("no_cities"), 0, 0, 900, 80, UITheme.H3, UITheme.InkMuted);
             for (int i = 0; i < mine.Count; i++)
             {
                 var p = mine[i];
-                float x = (354 - i % 4 * 236) * Ui.Dir, y = h / 2 - 215 - i / 4 * 165;
+                float x = (605 - i % 6 * 242) * Ui.Dir, y = h / 2 - 212 - i / 6 * 165;
                 Ui.Clickable(Ui.Card(body, x, y, 222, 150), () => open(p));
                 Ui.Img(body, "ui_tile", x, y + 52, 210, 36, UITheme.Group(p.Group));
                 Ui.Txt(body, Localization.Pick(p.NameAr, p.NameEn), x, y + 4, 206, 60, 25, p.IsMortgaged ? UITheme.InkMuted : UITheme.Ink, TextAnchor.MiddleCenter, true);
@@ -159,19 +164,18 @@ namespace BankAlHazz.UI
                 for (int n = 0; n < p.Houses; n++) Ui.Img(body, "icon_house", x + (n - (p.Houses - 1) / 2f) * 42, y - 44, 38, 38);
                 if (p.IsMortgaged) Ui.Txt(body, Localization.Get("mortgaged"), x, y - 44, 200, 40, 23, UITheme.Danger, TextAnchor.MiddleCenter, true);
             }
-            Ui.Btn(body, Localization.Get("close"), 0, -h / 2 + 80, 340, 100, UITheme.Primary600, Close);
         }
 
         public void ShowScores(List<Player> seats, Player current)
         {
             var body = Open(Close);
-            float h = 330 + seats.Count * 190;
+            float h = 175 + seats.Count * 184;
             Ui.Card(body, 0, 0, 1000, h, UITheme.Primary600);
-            Ui.Card(body, 0, -45, 950, h - 150);
-            Ui.Img(body, "face_banker_concept", 390 * Ui.Dir, h / 2 - 20, 170, 170);
-            Ui.Txt(body, Localization.Get("scores"), 0, h / 2 - 56, 600, 80, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
-            for (int i = 0; i < seats.Count; i++) ScoreRow(body, seats[i], h / 2 - 215 - i * 185, seats[i] == current);
-            Ui.Btn(body, Localization.Get("close"), 0, -h / 2 + 95, 340, 100, UITheme.Primary600, Close);
+            Ui.Card(body, 0, -58, 950, h - 160);
+            Ui.Img(body, "face_banker_concept", 400 * Ui.Dir, h / 2 - 36, 170, 170);
+            Ui.Txt(body, Localization.Get("scores"), 0, h / 2 - 64, 500, 80, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Btn(body, Localization.Get("close"), -365 * Ui.Dir, h / 2 - 66, 220, 84, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
+            for (int i = 0; i < seats.Count; i++) ScoreRow(body, seats[i], h / 2 - 242 - i * 184, seats[i] == current);
         }
 
         private static void ScoreRow(Transform body, Player p, float y, bool current)
@@ -197,6 +201,7 @@ namespace BankAlHazz.UI
             Ui.Img(body, "ui_shadow", 0, 40, 800, 860, new Color(0, 0, .1f, .5f));
             Ui.Img(body, chance ? "chance_card" : "community_card", 0, 60, 780, 830);
             Ui.Txt(body, text, 0, -140, 560, 260, 40, UITheme.Ink, TextAnchor.MiddleCenter, true);
+            Ui.Img(body, "ui_pill", 0, -432, 420, 68, UITheme.Primary700);
             Ui.Txt(body, Localization.Get("tap_card"), 0, -430, 700, 60, UITheme.Body, Color.white);
         }
 
@@ -208,21 +213,22 @@ namespace BankAlHazz.UI
             IsAuction = true;
             bidButtons.Clear();
             Color tint = UITheme.Group(p.Group);
-            Ui.Card(body, 0, 0, 960, 1040);
-            Ui.Img(body, "ui_card", 0, 430, 960, 180, tint);
-            Ui.Txt(body, Localization.Get("auction") + ": " + Localization.Pick(p.NameAr, p.NameEn), 0, 432, 900, 100, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
-            Ui.Img(body, "money_set", 0, 215, 380, 240);
-            Ui.Txt(body, Localization.Get("price") + ": " + Localization.Format("money", Localization.Number(p.Price)), 0, 60, 800, 50, UITheme.Body, UITheme.InkMuted);
-            bidText = Ui.Txt(body, "0", 0, -30, 800, 110, 84, UITheme.Primary600, TextAnchor.MiddleCenter, true);
-            bidderText = Ui.Txt(body, Localization.Get("no_bids"), 0, -120, 800, 50, UITheme.H3, UITheme.Ink);
+            // What is sold on one side, the bidding on the other.
+            Ui.Card(body, 0, 0, 1400, 860);
+            Ui.Img(body, "ui_card", 0, 350, 1400, 160, tint);
+            Ui.Txt(body, Localization.Get("auction") + ": " + Localization.Pick(p.NameAr, p.NameEn), 0, 352, 1300, 100, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Img(body, "money_set", -390, -10, 500, 320);
+            Ui.Txt(body, Localization.Get("price") + ": " + Localization.Format("money", Localization.Number(p.Price)), -390, -250, 520, 60, UITheme.H3, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            bidText = Ui.Txt(body, "0", 270, 175, 760, 120, 96, UITheme.Primary600, TextAnchor.MiddleCenter, true);
+            bidderText = Ui.Txt(body, Localization.Get("no_bids"), 270, 75, 760, 50, UITheme.H3, UITheme.Ink);
             int[] steps = { 10, 50, 100 };
             for (int i = 0; i < 3; i++)
             {
                 int step = steps[i];
-                bidButtons.Add(Ui.Btn(body, "+" + step, (290 - i * 290) * Ui.Dir, -255, 270, 120, UITheme.Success, () => bid(step)).gameObject);
+                bidButtons.Add(Ui.Btn(body, "+" + step, 270 + (250 - i * 250) * Ui.Dir, -70, 235, 124, UITheme.Success, () => bid(step)).gameObject);
             }
-            waitText = Ui.Txt(body, "", 0, -330, 800, 60, UITheme.H3, UITheme.InkMuted);
-            bidButtons.Add(Ui.Btn(body, Localization.Get("withdraw"), 0, -410, 420, 108, UITheme.Danger, withdraw).gameObject);
+            waitText = Ui.Txt(body, "", 270, -170, 760, 60, UITheme.H3, UITheme.InkMuted);
+            bidButtons.Add(Ui.Btn(body, Localization.Get("withdraw"), 270, -290, 420, 108, UITheme.Danger, withdraw).gameObject);
         }
 
         public void SetBid(int amount, Player bidder, bool myTurn, string waiting)
@@ -240,14 +246,15 @@ namespace BankAlHazz.UI
         {
             var body = Open();
             var order = seats.OrderByDescending(p => p == winner ? int.MaxValue : p.IsBankrupt ? -1 : p.NetWorth()).ToList();
-            float h = 690 + order.Count * 185;
-            Ui.Card(body, 0, 0, 1000, h);
-            Ui.Img(body, "ui_glow", 0, h / 2 - 170, 700, 600, UITheme.Gold500);
-            Ui.Img(body, "icon_trophy", 0, h / 2 - 170, 300, 300);
-            Ui.Txt(body, mine ? Localization.Get("you_win") : Localization.Get("winner") + ": " + winner.DisplayName, 0, h / 2 - 385, 900, 100, UITheme.H1, UITheme.Primary700, TextAnchor.MiddleCenter, true);
-            for (int i = 0; i < order.Count; i++) ScoreRow(body, order[i], h / 2 - 540 - i * 185, order[i] == winner);
-            Ui.Btn(body, Localization.Get(againKey), 220 * Ui.Dir, -h / 2 + 100, 420, 116, UITheme.Primary600, again, "icon_play");
-            Ui.Btn(body, Localization.Get("leave"), -230 * Ui.Dir, -h / 2 + 100, 380, 116, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
+            float half = 400 * Ui.Dir;
+            Ui.Card(body, 0, 0, 1640, 860);
+            Ui.Img(body, "ui_glow", half * 1.27f, 190, 640, 560, UITheme.Gold500);
+            Ui.Img(body, "icon_trophy", half * 1.27f, 210, 320, 320);
+            Ui.Txt(body, mine ? Localization.Get("you_win") : Localization.Get("winner") + ": " + winner.DisplayName, half * 1.27f, -45, 540, 160, UITheme.H1 - 8, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(body, Localization.Get(againKey), half * 1.27f, -195, 440, 124, UITheme.Primary600, again, "icon_play");
+            Ui.Btn(body, Localization.Get("leave"), half * 1.27f, -335, 380, 108, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
+            var rows = Ui.Group(body, "rows", -half * .82f, 0, 1, .5f, .5f);
+            for (int i = 0; i < order.Count; i++) ScoreRow(rows, order[i], (order.Count - 1) * 95 - i * 190, order[i] == winner);
         }
 
         public void AskLeave(Action leave)

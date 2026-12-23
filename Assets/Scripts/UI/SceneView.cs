@@ -10,16 +10,19 @@ namespace BankAlHazz.UI
     /// The room: table, four chairs, the banker, scoreboard and cash drawer.
     /// Uses the approved scene picture; places on it are in its original
     /// 1920 x 1280 pixels, measured from the top left. The players sit at their
-    /// chairs and the banker moves and talks.
+    /// chairs and the banker moves and talks. A strip of 320 on both sides widens
+    /// the room, so that it fills phones of every shape.
     /// </summary>
     public class SceneView : MonoBehaviour
     {
         // opposite chairs first, so two players face each other
         private static readonly Vector2[] Chairs = { new Vector2(480, 930), new Vector2(1540, 730), new Vector2(1185, 545), new Vector2(1500, 1075) };
         // where each player's picture is cut off, and how tall it is
-        private static readonly Vector2[] Seats = { new Vector2(480, 1060), new Vector2(1590, 850), new Vector2(1185, 575), new Vector2(1500, 1210) };
-        private static readonly float[] Tall = { 400, 350, 300, 400 };
-        private static readonly Vector2 Drawer = new Vector2(150, 690), Table = new Vector2(845, 640), BankerHead = new Vector2(640, 95);
+        private static readonly Vector2[] Seats = { new Vector2(480, 1060), new Vector2(1670, 845), new Vector2(1185, 575), new Vector2(1440, 1052) };
+        private static readonly float[] Tall = { 400, 350, 300, 365 };
+        private static readonly Vector2 Drawer = new Vector2(150, 690), Middle = new Vector2(960, 640), BankerHead = new Vector2(640, 95);
+
+        private const float Side = 320, Wall = 1920 + 2 * Side;
 
         private RectTransform world, spot, talk;
         private Image glow, dark;
@@ -38,6 +41,8 @@ namespace BankAlHazz.UI
             viewWidth = width;
             viewHeight = height;
             world = Ui.Node(transform, "room", 0, 0, 1920, 1280);
+            Ui.Img(world, "room_left", -960 - Side / 2 + 1, 0, Side + 2, 1280).preserveAspect = false;
+            Ui.Img(world, "room_right", 960 + Side / 2 - 1, 0, Side + 2, 1280).preserveAspect = false;
             Ui.Img(world, "board_scene_concept", 0, 0, 1920, 1280);
             banker = LiveFigure.Banker(world, 1.25f);
             var hit = Ui.Img(world, "ui_tile", At(195, 445).x, At(195, 445).y, 290, 330, new Color(1, 1, 1, 0));
@@ -59,7 +64,7 @@ namespace BankAlHazz.UI
 
             // Dim the room except the current player's seat, and warm the light there.
             spot = Ui.Node(world, "spot", 0, 0, 0, 0);
-            dark = Ui.Img(spot, "ui_spotlight", 0, 0, 4400, 4400, new Color(.04f, .07f, .2f, .42f));
+            dark = Ui.Img(spot, "ui_spotlight", 0, 0, 4400, 4400, new Color(.04f, .07f, .2f, .32f));
             glow = Ui.Img(spot, "ui_glow", 0, 0, 900, 900, UITheme.Gold200);
             // far chairs first, so a near player is in front
             foreach (int seat in new[] { 2, 1, 0, 3 })
@@ -72,7 +77,7 @@ namespace BankAlHazz.UI
                 Ui.Img(world, "ui_pill", c.x, c.y + 26, 232, 62, UITheme.Players[seat]);
                 Ui.Txt(world, p.DisplayName, c.x, c.y + 28, 204, 60, 36, seat == 3 ? UITheme.Primary900 : Color.white, TextAnchor.MiddleCenter, true);
             }
-            Look(Table, 0);
+            Look(Middle, 0);
         }
 
         // ---- life ------------------------------------------------------------
@@ -84,7 +89,7 @@ namespace BankAlHazz.UI
             if (talk != null) Destroy(talk.gameObject);
             string line = Localization.Line(key);
             float w = Mathf.Clamp(130 + line.Length * 21, 240, 560);
-            Vector2 at = p == null ? BankerHead + new Vector2(w / 2 + 10, 30) : Seats[p.SeatIndex] + new Vector2(0, -Tall[p.SeatIndex] - 30);
+            Vector2 at = p == null ? BankerHead + new Vector2(w / 2 + 25, 225) : Seats[p.SeatIndex] + new Vector2(0, -Tall[p.SeatIndex] - 30);
             at.x = Mathf.Clamp(at.x, w / 2 + 20, 1900 - w / 2);
             at.y = Mathf.Max(at.y, 75);
             Vector2 c = At(at);
@@ -130,13 +135,27 @@ namespace BankAlHazz.UI
         /// <summary>Shows a picture point in the middle, never past the picture's edge.</summary>
         private void Look(Vector2 pixel, float z)
         {
-            z = Mathf.Max(z, viewWidth / 1920, viewHeight / 1280);
+            z = Mathf.Max(z, Whole);
             zoom = z;
             focus = pixel;
             Vector2 c = At(pixel) * z;
-            float lx = Mathf.Max(0, (1920 * z - viewWidth) / 2), ly = Mathf.Max(0, (1280 * z - viewHeight) / 2);
+            float lx = Mathf.Max(0, (Wall * z - viewWidth) / 2), ly = Mathf.Max(0, (1280 * z - viewHeight) / 2);
             world.localScale = new Vector3(z, z, 1);
             world.anchoredPosition = new Vector2(Mathf.Clamp(-c.x, -lx, lx), Mathf.Clamp(-c.y, -ly, ly));
+        }
+
+        /// <summary>
+        /// The widest view: everyone from the banker's hair to the nearest player, with
+        /// the picture covering the display. A little is left over the heads and under
+        /// the feet for the bars, unless the display is too square for that.
+        /// </summary>
+        private float Whole
+        {
+            get
+            {
+                float close = viewHeight / 1180, cover = Mathf.Max(viewWidth / Wall, viewHeight / 1280);
+                return viewWidth / close < 1960 ? cover : Mathf.Max(close, cover);
+            }
         }
 
         private IEnumerator Zoom(Vector2 pixel, float z)
@@ -146,8 +165,8 @@ namespace BankAlHazz.UI
             return Ui.Tween(.42f, Ui.InOut, k => Look(Vector2.LerpUnclamped(from, pixel, k), z0 + (z - z0) * k));
         }
 
-        public IEnumerator Wide() { yield return Zoom(Table, 0); yield return Light(1); }
-        public IEnumerator LookAtBank() { yield return Light(0); yield return Zoom(new Vector2(560, 560), .95f); }
+        public IEnumerator Wide() { yield return Zoom(Middle, 0); yield return Light(1); }
+        public IEnumerator LookAtBank() { yield return Light(0); yield return Zoom(new Vector2(620, 500), Whole * 1.42f); }
 
         public void Spotlight(Player p)
         {
@@ -169,7 +188,7 @@ namespace BankAlHazz.UI
             if (glow == null) return;
             clock += Time.deltaTime;
             glow.color = new Color(1f, .88f, .5f, lit * (.72f + .2f * Mathf.Sin(clock * Mathf.PI * 2 / 2.4f)));
-            dark.color = new Color(.04f, .07f, .2f, lit * .42f);
+            dark.color = new Color(.04f, .07f, .2f, lit * .32f);
             if (talk == null) return;
             talkLeft -= Time.deltaTime;
             float s = talkLeft > 1.9f ? 1 - (talkLeft - 1.9f) * 3 : Mathf.Clamp01(talkLeft * 7);

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Runs inside .github/workflows/device-check.yml. Taps match the 1080x1920 layout.
+# Runs inside .github/workflows/device-check.yml. Taps match the layout on a 2340x1080 display.
 APK=$(find apk -name '*.apk' | head -1); APP=com.ibnmajdi.bankalhazz; mkdir -p shots
 ls -la "$APK"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
 "$AAPT" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell wm size 1080x1920; adb shell wm density 420
+adb shell wm size 1080x2340; adb shell wm density 420
 adb install -r "$APK" || exit 1
 # A phone with a camera hole, like most: the picture must go behind it.
 "$AAPT" dump xmltree "$APK" --file AndroidManifest.xml | grep -iE "activity|theme|cutout|aspect|orientation|meta-data|name\(" | cut -c1-170 | head -60
@@ -29,23 +29,34 @@ shot() {
   python3 -c "
 import base64,io,sys
 from PIL import Image
-i=Image.open('shots/$1.png').convert('RGB');print('size',i.size);i.thumbnail((540,1200));b=io.BytesIO();i.save(b,'JPEG',quality=72)
+i=Image.open('shots/$1.png').convert('RGB');print('size',i.size);i.thumbnail((1170,1170));b=io.BytesIO();i.save(b,'JPEG',quality=72)
 s=base64.b64encode(b.getvalue()).decode()
 print('SHOT-BEGIN $1');[print('S:'+s[k:k+4000]) for k in range(0,len(s),4000)];print('SHOT-END')"
 }
 tap() { adb shell input tap $1 $2; }
-sleep 40; shot 0-first
+sleep 36
+# The emulator itself sometimes stops the game while it opens (see TASKS.md): try again.
+for again in 1 2 3; do
+  adb shell pidof $APP >/dev/null && break
+  echo "closed while opening, try $again"; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 36
+done
+shot 0-first
 if adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml | grep -q "hardware requirements"; then
-  tap 775 1240; sleep 30                        # "Continue" on Unity's emulator warning
+  # Unity's emulator warning: press its last button
+  tap $(adb shell cat /sdcard/u.xml | python3 -c "
+import re,sys
+b=re.findall(r'class=\"android.widget.Button\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read());print('buttons',b,file=sys.stderr)
+x,y,X,Y=map(int,b[-1]);print((x+X)//2,(y+Y)//2)"); sleep 30
 fi
 shot 1-menu
-adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=|fl=|sim=" | cut -c1-240 | head -20
-tap 710 1720; sleep 12; shot 2-table          # start
-tap 540 1657; sleep 3; shot 3-dice            # roll
+adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8
+tap 856 916; sleep 12; shot 2-table           # start
+tap 2111 1004; sleep 3; shot 3-dice           # roll
 sleep 9; shot 4-landed
-tap 760 1390; sleep 4; shot 5-paying          # buy, if offered
-sleep 10; shot 6-after
-tap 540 1657; sleep 25; shot 7-computer       # end turn
+tap 1698 460; sleep 4; shot 5-paying          # buy, if offered
+sleep 8; tap 1200 1015; sleep 2; shot 6-news  # everything that happened
+tap 1200 600; sleep 2
+tap 2111 1004; sleep 20; shot 7-computer      # end turn
 echo "alive: $(adb shell pidof $APP)"
 adb logcat -d | grep -E " Unity |OpenGL|GLES|eglCreate|AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
 if ! adb shell pidof $APP >/dev/null; then

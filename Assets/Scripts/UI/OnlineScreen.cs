@@ -16,7 +16,8 @@ namespace BankAlHazz.UI
         private bool busy;
         private TouchScreenKeyboard keyboard;
         private string drawn = "";
-        private float copiedLeft;
+        private float copiedLeft, width;
+        private RectTransform first, second; // the two halves, on the reading side and across from it
 
         private void Start()
         {
@@ -31,6 +32,8 @@ namespace BankAlHazz.UI
         {
             if (keyboard != null) ReadKeyboard();
             if (copiedLeft > 0 && (copiedLeft -= Time.deltaTime) <= 0) Build();
+            // The display can still be turning when the screen opens.
+            if (first != null && Mathf.Abs(((RectTransform)transform).rect.width - width) > 1) Build();
             if (Room == null) return;
             if (Room.Closed) { Forget(); problem = "e_closed"; Build(); return; }
             if (Room.MatchWaiting) { Room.OpenMatch(); App.Instance.Play(Room); return; }
@@ -48,8 +51,15 @@ namespace BankAlHazz.UI
         private void Build()
         {
             Ui.Clear(transform);
-            Ui.Img(transform, "main_menu_bg", 0, 0, 1320, 2640);
-            Ui.Btn(transform, Localization.Get(Room == null ? "back" : "leave_room"), -(Room == null ? 160 : 210) * Ui.Dir, -80, Room == null ? 220 : 320, 80, UITheme.Surface, Back, null, Ui.Dir > 0 ? 1 : 0, 1, UITheme.Primary700);
+            Ui.Harbour(transform);
+            var size = ((RectTransform)transform).rect;
+            width = size.width;
+            float side = Mathf.Clamp(width / 4, 475, 560) * Ui.Dir, foot = size.height / 2 - 535;
+            first = Ui.Group(transform, "first", side, foot, .93f, .5f, 0);
+            second = Ui.Group(transform, "second", -side, foot, .93f, .5f, 0);
+            var away = Room == null ? first : second;
+            float wide = Room == null ? 240 : 340;
+            Ui.Btn(away, Localization.Get(Room == null ? "back" : "leave_room"), (480 - wide / 2) * (Room == null ? Ui.Dir : -Ui.Dir), 1080, wide, 88, UITheme.Surface, Back, null, .5f, .5f, UITheme.Primary700);
             if (Room == null) Entrance(); else Waiting();
         }
 
@@ -74,9 +84,10 @@ namespace BankAlHazz.UI
 
         private void Entrance()
         {
-            Ui.Txt(transform, Localization.Get("online"), 0, -220, 900, 100, UITheme.H1, UITheme.Primary900, TextAnchor.MiddleCenter, true, .5f, 1);
-            Ui.Txt(transform, Localization.Get("online_hint"), 0, -330, 860, 100, UITheme.Body, UITheme.Primary900, TextAnchor.MiddleCenter, true, .5f, 1);
-            MenuScreen.Characters(transform, 1150, App.Instance.Setup.Avatar, i =>
+            Ui.Card(first, 0, 790, 960, 290, UITheme.Primary600);
+            Ui.Txt(first, Localization.Get("online"), 0, 850, 900, 100, UITheme.H1, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Txt(first, Localization.Get("online_hint"), 0, 730, 860, 100, UITheme.Body, UITheme.Primary50, TextAnchor.MiddleCenter, true);
+            MenuScreen.Characters(first, 330, App.Instance.Setup.Avatar, i =>
             {
                 App.Instance.Setup.Avatar = i;
                 PlayerPrefs.SetInt(AvatarKey, i);
@@ -84,32 +95,32 @@ namespace BankAlHazz.UI
             });
 
             string last = PlayerPrefs.GetString(RoomKey, "");
-            Ui.Card(transform, 0, 545, 984, 890, null, .5f, 0);
-            Ui.Txt(transform, Localization.Get("your_name"), 0, 938, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true, .5f, 0);
+            Ui.Card(second, 0, 545, 984, 890, null);
+            Ui.Txt(second, Localization.Get("your_name"), 0, 938, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true);
             Field(850, playerName, "no_name", "name");
-            Ui.Btn(transform, Localization.Get(busy ? "connecting" : "create_room"), 0, 700, 880, 128, UITheme.Primary600, () => Enter(done => RoomSession.Create(App.Instance.Service, playerName, Avatar, done)), "icon_house", .5f, 0);
-            Ui.Txt(transform, Localization.Get("or"), 0, 598, 200, 50, UITheme.Body, UITheme.InkMuted, TextAnchor.MiddleCenter, true, .5f, 0);
+            Ui.Btn(second, Localization.Get(busy ? "connecting" : "create_room"), 0, 700, 880, 128, UITheme.Primary600, () => Enter(done => RoomSession.Create(App.Instance.Service, playerName, Avatar, done)), "icon_house");
+            Ui.Txt(second, Localization.Get("or"), 0, 598, 200, 50, UITheme.Body, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
             Field(500, code, "type_code", "code");
-            Ui.Btn(transform, Localization.Get("join"), 0, 360, 880, 120, code.Length >= 6 ? UITheme.Success : UITheme.InkMuted, () =>
+            Ui.Btn(second, Localization.Get("join"), 0, 360, 880, 120, code.Length >= 6 ? UITheme.Success : UITheme.InkMuted, () =>
             {
                 if (code.Length >= 6) Enter(done => RoomSession.Join(App.Instance.Service, code, playerName, Avatar, done));
                 else Type("code");
-            }, "icon_key", .5f, 0);
+            }, "icon_key");
             if (last != "")
-                Ui.Btn(transform, Localization.Get("return_match"), 0, 200, 880, 96, UITheme.SurfaceAlt, () => Enter(done => RoomSession.Return(App.Instance.Service, last, done)), null, .5f, 0, UITheme.Primary700);
+                Ui.Btn(second, Localization.Get("return_match"), 0, 200, 880, 96, UITheme.SurfaceAlt, () => Enter(done => RoomSession.Return(App.Instance.Service, last, done)), null, .5f, .5f, UITheme.Primary700);
             if (problem == null) return;
-            Ui.Img(transform, "ui_pill", 0, 55, 940, 84, UITheme.Danger, .5f, 0);
-            Ui.Txt(transform, Localization.Get(problem), 0, 57, 880, 84, UITheme.Body, Color.white, TextAnchor.MiddleCenter, true, .5f, 0);
+            Ui.Img(second, "ui_pill", 0, 55, 940, 84, UITheme.Danger);
+            Ui.Txt(second, Localization.Get(problem), 0, 57, 880, 84, UITheme.Body, Color.white, TextAnchor.MiddleCenter, true);
         }
 
         private static string Avatar => MenuScreen.Avatars[App.Instance.Setup.Avatar];
 
         private void Field(float y, string value, string hint, string what)
         {
-            Ui.Img(transform, "ui_pill", 0, y, 880, 108, UITheme.Line, .5f, 0);
-            Ui.Clickable(Ui.Img(transform, "ui_pill", 0, y, 872, 100, UITheme.Bg, .5f, 0), () => Type(what), false);
+            Ui.Img(second, "ui_pill", 0, y, 880, 108, UITheme.Line);
+            Ui.Clickable(Ui.Img(second, "ui_pill", 0, y, 872, 100, UITheme.Bg), () => Type(what), false);
             bool empty = value == "";
-            Ui.Txt(transform, empty ? Localization.Get(hint) : value, 0, y + 2, 800, 100, empty ? UITheme.Body : UITheme.H3 + 4, empty ? UITheme.InkMuted : UITheme.Primary900, TextAnchor.MiddleCenter, !empty, .5f, 0);
+            Ui.Txt(second, empty ? Localization.Get(hint) : value, 0, y + 2, 800, 100, empty ? UITheme.Body : UITheme.H3 + 4, empty ? UITheme.InkMuted : UITheme.Primary900, TextAnchor.MiddleCenter, !empty);
         }
 
         // The phone's own keyboard has its own text box, which writes Arabic correctly.
@@ -162,18 +173,18 @@ namespace BankAlHazz.UI
             drawn = Look();
             bool host = Room.IsHost;
 
-            Ui.Card(transform, 0, -290, 984, 300, UITheme.Primary600, .5f, 1);
-            Ui.Txt(transform, Localization.Get("room_code"), 0, -180, 800, 50, UITheme.Body, UITheme.Primary50, TextAnchor.MiddleCenter, true, .5f, 1);
-            Ui.Txt(transform, string.Join(" ", Array.ConvertAll(Room.Code.ToCharArray(), c => c.ToString())), 0, -258, 900, 110, 84, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
-            Ui.Btn(transform, Localization.Get("share"), 160 * Ui.Dir, -372, 520, 96, UITheme.Gold500, () => Device.Share(Localization.Format("share_text", Room.Code)), null, .5f, 1, UITheme.Primary900);
-            Ui.Btn(transform, Localization.Get(copiedLeft > 0 ? "copied" : "copy"), -290 * Ui.Dir, -372, 320, 96, UITheme.Surface, () => { GUIUtility.systemCopyBuffer = Room.Code; copiedLeft = 1.5f; Build(); }, null, .5f, 1, UITheme.Primary700);
+            Ui.Card(first, 0, 950, 984, 300, UITheme.Primary600, .5f, .5f);
+            Ui.Txt(first, Localization.Get("room_code"), 0, 1060, 800, 50, UITheme.Body, UITheme.Primary50, TextAnchor.MiddleCenter, true, .5f, .5f);
+            Ui.Txt(first, string.Join(" ", Array.ConvertAll(Room.Code.ToCharArray(), c => c.ToString())), 0, 982, 900, 110, 84, Color.white, TextAnchor.MiddleCenter, true, .5f, .5f);
+            Ui.Btn(first, Localization.Get("share"), 160 * Ui.Dir, 868, 520, 96, UITheme.Gold500, () => Device.Share(Localization.Format("share_text", Room.Code)), null, .5f, .5f, UITheme.Primary900);
+            Ui.Btn(first, Localization.Get(copiedLeft > 0 ? "copied" : "copy"), -290 * Ui.Dir, 868, 320, 96, UITheme.Surface, () => { GUIUtility.systemCopyBuffer = Room.Code; copiedLeft = 1.5f; Build(); }, null, .5f, .5f, UITheme.Primary700);
 
-            Ui.Card(transform, 0, -772, 984, 612, null, .5f, 1);
-            Ui.Txt(transform, Localization.Get("players"), 0, -512, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true, .5f, 1);
+            Ui.Card(first, 0, 468, 984, 612, null, .5f, .5f);
+            Ui.Txt(first, Localization.Get("players"), 0, 728, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true, .5f, .5f);
             int people = Room.Members.Count, computers = Room.Computers;
-            for (int i = 0; i < GameConfig.MaxPlayingSeats; i++) Seat(i, -600 - i * 122, people, computers);
+            for (int i = 0; i < GameConfig.MaxPlayingSeats; i++) Seat(i, 640 - i * 122, people, computers);
 
-            Ui.Card(transform, 0, 510, 984, 770, null, .5f, 0);
+            Ui.Card(second, 0, 510, 984, 770, null);
             if (host)
             {
                 Choice("board_size", 835, new[] { 28, 32, 40 }, Room.BoardSize, v => Room.Set("size", v));
@@ -183,21 +194,21 @@ namespace BankAlHazz.UI
                 for (int i = 0; i <= most; i++) numbers[i] = i;
                 Choice("computers", 465, numbers, computers, v => Room.Set("ai", v));
                 bool ready = Room.CanStart;
-                Ui.Btn(transform, Localization.Get(ready ? "start_match" : "need_two"), 0, 230, 880, 120, ready ? UITheme.Success : UITheme.InkMuted, () => Room.StartMatch(MenuScreen.Avatars), ready ? "icon_dice" : null, .5f, 0);
+                Ui.Btn(second, Localization.Get(ready ? "start_match" : "need_two"), 0, 230, 880, 120, ready ? UITheme.Success : UITheme.InkMuted, () => Room.StartMatch(MenuScreen.Avatars), ready ? "icon_dice" : null);
             }
             else
             {
-                Ui.Txt(transform, Localization.Get("settings"), 0, 780, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true, .5f, 0);
+                Ui.Txt(second, Localization.Get("settings"), 0, 780, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true);
                 Fact("board_size", Room.BoardSize, 690);
                 Fact("match_time", Room.Minutes, 600);
                 Fact("computers", computers, 510);
-                Ui.Img(transform, "ui_pill", 0, 300, 880, 110, UITheme.Primary50, .5f, 0);
-                Ui.Txt(transform, Localization.Get("wait_start"), 0, 302, 820, 100, UITheme.H3, UITheme.Primary700, TextAnchor.MiddleCenter, true, .5f, 0);
+                Ui.Img(second, "ui_pill", 0, 300, 880, 110, UITheme.Primary50);
+                Ui.Txt(second, Localization.Get("wait_start"), 0, 302, 820, 100, UITheme.H3, UITheme.Primary700, TextAnchor.MiddleCenter, true);
             }
             if (Room.Problem != null)
             {
-                Ui.Img(transform, "ui_pill", 0, 75, 940, 84, UITheme.Danger, .5f, 0);
-                Ui.Txt(transform, Localization.Get(Room.Problem), 0, 77, 880, 84, UITheme.Body, Color.white, TextAnchor.MiddleCenter, true, .5f, 0);
+                Ui.Img(second, "ui_pill", 0, 75, 940, 84, UITheme.Danger);
+                Ui.Txt(second, Localization.Get(Room.Problem), 0, 77, 880, 84, UITheme.Body, Color.white, TextAnchor.MiddleCenter, true);
             }
         }
 
@@ -206,33 +217,33 @@ namespace BankAlHazz.UI
             int d = Ui.Dir;
             var m = i < people ? Room.Members[i] : null;
             bool me = m != null && m.Id == Room.MyId, computer = m == null && i < people + computers;
-            Ui.Img(transform, "ui_card", 0, y, 920, 112, me ? UITheme.Gold200 : UITheme.SurfaceAlt, .5f, 1);
+            Ui.Img(first, "ui_card", 0, y, 920, 112, me ? UITheme.Gold200 : UITheme.SurfaceAlt);
             string face = m == null ? "" : Array.IndexOf(MenuScreen.Avatars, m["avatar"]) >= 0 ? m["avatar"] : MenuScreen.Avatars[0];
-            Ui.Img(transform, "ui_circle", 385 * d, y, 98, 98, m != null || computer ? UITheme.Players[i] : UITheme.Line, .5f, 1);
-            if (m != null) LiveFace.Make(transform, face, 385 * d, y, 88, .5f, 1);
-            else if (computer) Ui.Img(transform, "icon_dice", 385 * d, y, 62, 62, null, .5f, 1);
+            Ui.Img(first, "ui_circle", 385 * d, y, 98, 98, m != null || computer ? UITheme.Players[i] : UITheme.Line);
+            if (m != null) LiveFace.Make(first, face, 385 * d, y, 88);
+            else if (computer) Ui.Img(first, "icon_dice", 385 * d, y, 62, 62, null);
             string name = m != null ? (m["name"] == "" ? Localization.Get("player") : m["name"]) + (me ? " (" + Localization.Get("you") + ")" : "") : Localization.Get(computer ? "computer" : "empty_seat");
-            Ui.Txt(transform, name, 60 * d, y + 2, 500, 80, UITheme.H3 - 2, m != null ? UITheme.Ink : UITheme.InkMuted, Lead, m != null, .5f, 1);
+            Ui.Txt(first, name, 60 * d, y + 2, 500, 80, UITheme.H3 - 2, m != null ? UITheme.Ink : UITheme.InkMuted, Lead, m != null);
             if (m == null || !Room.IsHostId(m.Id)) return;
-            Ui.Img(transform, "ui_pill", -330 * d, y, 210, 60, UITheme.Primary600, .5f, 1);
-            Ui.Txt(transform, Localization.Get("host_tag"), -330 * d, y + 1, 190, 60, UITheme.Caption + 2, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
+            Ui.Img(first, "ui_pill", -330 * d, y, 210, 60, UITheme.Primary600);
+            Ui.Txt(first, Localization.Get("host_tag"), -330 * d, y + 1, 190, 60, UITheme.Caption + 2, Color.white, TextAnchor.MiddleCenter, true);
         }
 
         private void Fact(string key, int value, float y)
         {
-            Ui.Txt(transform, Localization.Get(key), 0, y, 860, 60, UITheme.Body, UITheme.Ink, Lead, false, .5f, 0);
-            Ui.Txt(transform, value.ToString(), 0, y, 860, 60, UITheme.H3, UITheme.Primary600, Ui.Dir > 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true, .5f, 0);
+            Ui.Txt(second, Localization.Get(key), 0, y, 860, 60, UITheme.Body, UITheme.Ink, Lead, false);
+            Ui.Txt(second, value.ToString(), 0, y, 860, 60, UITheme.H3, UITheme.Primary600, Ui.Dir > 0 ? TextAnchor.MiddleLeft : TextAnchor.MiddleRight, true);
         }
 
         private void Choice(string key, float y, int[] values, int current, Action<int> choose)
         {
-            Ui.Txt(transform, Localization.Get(key), 0, y, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true, .5f, 0);
+            Ui.Txt(second, Localization.Get(key), 0, y, 880, 50, UITheme.Body, UITheme.InkMuted, Lead, true);
             float w = (880f - 20f * (values.Length - 1)) / values.Length;
             for (int i = 0; i < values.Length; i++)
             {
                 int value = values[i];
                 bool on = value == current;
-                Ui.Btn(transform, value.ToString(), (440 - w / 2 - i * (w + 20)) * Ui.Dir, y - 80, w, 84, on ? UITheme.Gold500 : UITheme.SurfaceAlt, () => choose(value), null, .5f, 0, on ? UITheme.Primary900 : UITheme.InkMuted);
+                Ui.Btn(second, value.ToString(), (440 - w / 2 - i * (w + 20)) * Ui.Dir, y - 80, w, 84, on ? UITheme.Gold500 : UITheme.SurfaceAlt, () => choose(value), null, .5f, .5f, on ? UITheme.Primary900 : UITheme.InkMuted);
             }
         }
     }

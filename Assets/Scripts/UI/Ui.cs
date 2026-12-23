@@ -51,6 +51,31 @@ namespace BankAlHazz.UI
             return rt;
         }
 
+        /// <summary>A layer over the whole display, also behind the camera hole, for a screen that keeps clear of it.</summary>
+        public static RectTransform Bleed(Transform screen, string name)
+        {
+            var rt = Fill(screen, name);
+            rt.gameObject.AddComponent<FullBleed>().Fit();
+            return rt;
+        }
+
+        /// <summary>A point to build a group around: children anchored to it are placed from here, at its scale.</summary>
+        public static RectTransform Group(Transform parent, string name, float x, float y, float scale, float ax, float ay)
+        {
+            var rt = Node(parent, name, x, y, 0, 0, ax, ay);
+            rt.localScale = new Vector3(scale, scale, 1);
+            return rt;
+        }
+
+        /// <summary>The harbour at sunset. It is a tall picture, so it goes on mirrored to both sides.</summary>
+        public static void Harbour(Transform screen)
+        {
+            var back = Bleed(screen, "harbour");
+            const float w = 1404, h = 2808;
+            for (int i = -1; i <= 1; i++)
+                Img(back, "main_menu_bg", i * (w - 2), 260, w, h).transform.localScale = new Vector3(i == 0 ? 1 : -1, 1, 1);
+        }
+
         public static Image Img(Transform parent, string art, float x, float y, float w, float h, Color? tint = null, float ax = .5f, float ay = .5f)
         {
             return Paint(Node(parent, art, x, y, w, h, ax, ay), art, tint);
@@ -220,6 +245,23 @@ namespace BankAlHazz.UI
 
         public static IEnumerator PopIn(RectTransform rt) =>
             Tween(.32f, OutBack, k => { float s = .86f + .14f * k; rt.localScale = new Vector3(s, s, 1); });
+    }
+
+    /// <summary>Stretches a full-size child of a screen from the safe area to the whole display.</summary>
+    public class FullBleed : MonoBehaviour
+    {
+        public void Fit()
+        {
+            var safe = App.Instance.SafeArea;
+            Vector2 a = safe.anchorMin, b = safe.anchorMax;
+            Rect r = safe.rect;
+            float w = r.width / Mathf.Max(.01f, b.x - a.x), h = r.height / Mathf.Max(.01f, b.y - a.y);
+            var rt = (RectTransform)transform;
+            rt.sizeDelta = new Vector2(w - r.width, h - r.height);
+            rt.anchoredPosition = new Vector2((1 - a.x - b.x) / 2 * w, (1 - a.y - b.y) / 2 * h);
+        }
+
+        private void Update() => Fit();
     }
 
     /// <summary>Button press: 1 to 0.94 while held.</summary>

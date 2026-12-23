@@ -14,7 +14,8 @@ namespace BankAlHazz.UI
     /// </summary>
     public class MatchScreen : MonoBehaviour
     {
-        private const float HudHeight = 320, PanelHeight = 430;
+        private const float Edge = 24, BarHeight = 104, MainWidth = 410, CardWidth = 350, CardHeight = 114;
+        private const int NewsKept = 100;
 
         /// <summary>Set before Start.</summary>
         public IMatchLink Link;
@@ -31,16 +32,15 @@ namespace BankAlHazz.UI
         private BoardView boardView;
         private SceneView room;
         private Dialogs dialogs;
-        private RectTransform stage, panel, feed, notice;
+        private RectTransform panel, feed, sheet, notice;
         private CanvasGroup boardGroup, roomGroup;
         private Text timer;
         private GameObject mutedMark;
         private class NewsItem { public Player Who; public string Text, Amount; public Color Colour; }
         private readonly List<NewsItem> news = new List<NewsItem>();
-        private int newsRows;
-        private float newsHeight;
         private readonly HashSet<Player> away = new HashSet<Player>();
         private readonly Dictionary<Player, Text> cashTexts = new Dictionary<Player, Text>(), cityTexts = new Dictionary<Player, Text>();
+        private readonly Dictionary<Player, GameObject> cityIcons = new Dictionary<Player, GameObject>();
         private readonly Dictionary<Player, Image> frames = new Dictionary<Player, Image>();
         private readonly Dictionary<Player, int> shownCash = new Dictionary<Player, int>();
         private bool onBoard, canManage;
@@ -110,71 +110,58 @@ namespace BankAlHazz.UI
 
         private void BuildScreen()
         {
-            Ui.Paint(Ui.Fill(transform, "background"), "ui_glow", UITheme.Bg).sprite = null;
-            float height = Mathf.Max(1920, ((RectTransform)transform).rect.height);
-            float stageHeight = height - HudHeight - PanelHeight;
-
-            stage = Ui.Node(transform, "stage", 0, -HudHeight - stageHeight / 2, 1080, stageHeight, .5f, 1);
-            stage.gameObject.AddComponent<RectMask2D>();
-
-            // room (top) with the news strip below it
-            const float roomHeight = 730; // 3:2 picture at full width: banker, board, drawer and all chairs visible
-            var roomNode = Ui.Node(stage, "room", 0, 0, 1080, stageHeight);
+            // Pictures cover the whole display; everything to read or press keeps clear of the camera hole.
+            Ui.Paint(Ui.Bleed(transform, "background"), "ui_glow", UITheme.Primary900).sprite = null;
+            var roomNode = Ui.Bleed(transform, "room");
             roomGroup = roomNode.gameObject.AddComponent<CanvasGroup>();
-            var window = Ui.Node(roomNode, "window", 0, stageHeight / 2 - roomHeight / 2, 1080, roomHeight);
-            window.gameObject.AddComponent<RectMask2D>();
-            room = window.gameObject.AddComponent<SceneView>();
-            room.Build(seats, 1080, roomHeight, () => dialogs.ShowScores(seats, game.CurrentPlayer));
-            newsHeight = stageHeight - roomHeight - 30;
-            feed = Ui.Node(roomNode, "news", 0, -stageHeight / 2 + newsHeight / 2 + 10, 1000, newsHeight);
-            newsRows = Mathf.Max(2, (int)((newsHeight - 80) / 84));
-            DrawNews();
+            room = roomNode.gameObject.AddComponent<SceneView>();
+            room.Build(seats, roomNode.rect.width, roomNode.rect.height, () => dialogs.ShowScores(seats, game.CurrentPlayer));
 
-            var boardNode = Ui.Node(stage, "board", 0, 0, 1080, stageHeight);
+            var boardNode = Ui.Fill(transform, "board");
             boardGroup = boardNode.gameObject.AddComponent<CanvasGroup>();
             boardView = boardNode.gameObject.AddComponent<BoardView>();
             boardView.Build(board, seats);
             boardView.OnTile = sq => { if (sq.Property != null && !dialogs.IsOpen) OpenCity(sq.Property); };
             Show(false);
 
+            feed = Ui.Fill(transform, "news");
+            DrawNews();
             BuildHud();
-            panel = Ui.Node(transform, "panel", 0, PanelHeight / 2, 1080, PanelHeight, .5f, 0);
+            panel = Ui.Fill(transform, "panel");
+            sheet = Ui.Fill(transform, "sheet");
             dialogs = Ui.Fill(transform, "dialogs").gameObject.AddComponent<Dialogs>();
-            notice = Ui.Node(transform, "notice", 0, -350, 980, 84, .5f, 1);
+            notice = Ui.Node(transform, "notice", 0, -60, 980, 84, .5f, 1);
         }
 
         private static TextAnchor Lead => Ui.Dir > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
 
         private void BuildHud()
         {
-            Ui.IconBtn(transform, "icon_settings", 80, -64, 92, () => dialogs.AskLeave(() => { Link.Leave(); App.Instance.ShowMenu(); }), 0, 1);
-            Ui.IconBtn(transform, "icon_sound", -80, -64, 92, () => { Sfx.Muted = !Sfx.Muted; mutedMark.SetActive(Sfx.Muted); }, 1, 1);
-            var mark = Ui.Img(transform, "ui_pill", -80, -64, 84, 12, UITheme.Danger, 1, 1);
+            Ui.IconBtn(transform, "icon_settings", Edge + 48, -Edge - 48, 96, () => dialogs.AskLeave(() => { Link.Leave(); App.Instance.ShowMenu(); }), 0, 1);
+            Ui.IconBtn(transform, "icon_sound", Edge + 156, -Edge - 48, 96, () => { Sfx.Muted = !Sfx.Muted; mutedMark.SetActive(Sfx.Muted); }, 0, 1);
+            var mark = Ui.Img(transform, "ui_pill", Edge + 156, -Edge - 48, 88, 12, UITheme.Danger, 0, 1);
             mark.transform.localRotation = Quaternion.Euler(0, 0, 45);
             mutedMark = mark.gameObject;
             mutedMark.SetActive(Sfx.Muted);
-            Ui.Img(transform, "ui_pill", 0, -64, 300, 80, UITheme.Primary700, .5f, 1);
-            timer = Ui.Txt(transform, "", 0, -62, 280, 80, 40, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
+            Ui.Img(transform, "ui_pill", Edge + 104, -Edge - 142, 208, 68, UITheme.Primary700, 0, 1);
+            timer = Ui.Txt(transform, "", Edge + 104, -Edge - 140, 190, 68, 36, Color.white, TextAnchor.MiddleCenter, true, 0, 1);
 
-            // Face on the leading side; name, balance and cities in one column beside it.
-            int n = seats.Count;
-            float w = (1032f - 16 * (n - 1)) / n;
-            for (int i = 0; i < n; i++)
+            // The players stand under each other in the corner across from the banker.
+            // Face on the leading side, name over balance beside it, cities at the end.
+            int d = Ui.Dir;
+            for (int i = 0; i < seats.Count; i++)
             {
                 var p = seats[i];
-                float x = (516 - w / 2 - i * (w + 16)) * Ui.Dir, y = -212;
-                frames[p] = Ui.Img(transform, "ui_card", x, y, w, 178, UITheme.Line, .5f, 1);
-                Ui.Clickable(Ui.Img(transform, "ui_card", x, y, w - 12, 166, UITheme.Surface, .5f, 1), () => dialogs.ShowScores(seats, game.CurrentPlayer), false);
-                float face = n == 2 ? 132 : n == 3 ? 100 : 72, gap = n == 2 ? 24 : 14;
-                float fx = x + (w / 2 - face / 2 - gap) * Ui.Dir;
-                Ui.Img(transform, "ui_circle", fx, y, face + 10, face + 10, UITheme.Players[p.SeatIndex], .5f, 1);
-                LiveFace.Make(transform, p.AvatarId, fx, y, face, .5f, 1);
-                float tw = w - face - gap * 2.5f - 12, tx = x + (w / 2 - gap * 1.7f - face - tw / 2) * Ui.Dir;
-                Ui.Txt(transform, p.DisplayName, tx, y + 50, tw, 40, n == 2 ? 30 : n == 3 ? 24 : 22, UITheme.InkMuted, Lead, true, .5f, 1);
-                float icon = n == 2 ? 46 : n == 3 ? 32 : 0;
-                if (icon > 0) Ui.Img(transform, "icon_coin", tx + (tw - icon) / 2 * Ui.Dir, y + 1, icon, icon, null, .5f, 1);
-                cashTexts[p] = Ui.Txt(transform, "", tx - (icon > 0 ? icon / 2 + 4 : 0) * Ui.Dir, y + 2, tw - (icon > 0 ? icon + 8 : 0), 60, n == 2 ? 48 : n == 3 ? 36 : 32, UITheme.Primary600, Lead, true, .5f, 1);
-                cityTexts[p] = Ui.Txt(transform, "", tx, y - 50, tw, 40, n == 2 ? 26 : 22, UITheme.InkMuted, Lead, false, .5f, 1);
+                var card = Ui.Node(transform, "player", -Edge - CardWidth / 2, -Edge - CardHeight / 2 - i * (CardHeight + 10), CardWidth, CardHeight, 1, 1);
+                frames[p] = Ui.Img(card, "ui_card", 0, 0, CardWidth, CardHeight, UITheme.Line);
+                Ui.Clickable(Ui.Img(card, "ui_card", 0, 0, CardWidth - 10, CardHeight - 10, UITheme.Surface), () => dialogs.ShowScores(seats, game.CurrentPlayer), false);
+                Ui.Img(card, "ui_circle", 119 * d, 0, 92, 92, UITheme.Players[p.SeatIndex]);
+                LiveFace.Make(card, p.AvatarId, 119 * d, 0, 82);
+                Ui.Txt(card, p.DisplayName, -45 * d, 26, 210, 40, 25, UITheme.InkMuted, Lead, true);
+                Ui.Img(card, "icon_coin", 42 * d, -19, 38, 38);
+                cashTexts[p] = Ui.Txt(card, "", -48 * d, -18, 134, 52, 38, UITheme.Primary600, Lead, true);
+                cityTexts[p] = Ui.Txt(card, "", -138 * d, -19, 56, 44, 27, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+                cityIcons[p] = Ui.Img(card, "icon_house", -138 * d, 24, 40, 40).gameObject;
             }
             RefreshHud();
         }
@@ -184,7 +171,8 @@ namespace BankAlHazz.UI
             foreach (var p in seats)
             {
                 Ui.Set(cashTexts[p], p.IsBankrupt ? "-" : Localization.Number(shownCash[p]));
-                Ui.Set(cityTexts[p], p.IsBankrupt ? Localization.Get("bankrupt") : p.InJail ? Localization.Get("in_jail") : Localization.Get("cities") + ": " + p.Properties.Count);
+                Ui.Set(cityTexts[p], p.IsBankrupt ? "-" : p.Properties.Count.ToString());
+                cityIcons[p].GetComponent<Image>().sprite = Ui.Art(p.InJail ? "icon_key" : "icon_house");
                 frames[p].color = p == game.CurrentPlayer && game.MatchRunning ? UITheme.Gold500 : UITheme.Line;
             }
             room.Refresh(p => shownCash[p]);
@@ -201,6 +189,7 @@ namespace BankAlHazz.UI
         private void Update()
         {
             if (timer == null) return;
+            Slide();
             int s = Mathf.CeilToInt(game.MatchTimeRemaining);
             string text = game.TimeExpired ? Localization.Get("last_round") : s / 60 + ":" + (s % 60).ToString("00");
             if (choiceOpen && !game.TimeExpired && game.TurnTimeRemaining < 15) text = Mathf.Max(0, Mathf.CeilToInt(game.TurnTimeRemaining)).ToString();
@@ -241,42 +230,144 @@ namespace BankAlHazz.UI
                 Amount = amount == 0 ? null : plain ? amount.ToString() : (amount > 0 ? "+" : "-") + Localization.Number(Math.Abs(amount)),
                 Colour = plain ? UITheme.Primary600 : amount > 0 ? UITheme.Success : UITheme.Danger
             });
-            if (news.Count > newsRows) news.RemoveAt(newsRows);
+            if (news.Count > NewsKept) news.RemoveAt(NewsKept);
             if (!Ui.Fast) DrawNews();
         }
 
         private void DrawNews()
         {
             Ui.Clear(feed);
+            float width = ((RectTransform)transform).rect.width;
+            NewsItem last = news.Count == 0 ? null : news[0];
+            if (onBoard)
+            {
+                // Beside the board: a small card above the two round buttons.
+                float w = Mathf.Min(400, width / 2 - BoardView.Size / 2 - 40);
+                NewsBar(last, Edge + w / 2, Edge + BarHeight + 74, w, 116, 0);
+            }
+            else
+            {
+                float from = Edge + 2 * BarHeight + 24, to = width - Edge - MainWidth - 14, w = Mathf.Min(1040, to - from);
+                NewsBar(last, (from + to) / 2, Edge + BarHeight / 2, w, 84, 0);
+            }
+            if (open) FillSheet();
+        }
+
+        /// <summary>The last thing that happened. Pressing it brings up everything before it.</summary>
+        private void NewsBar(NewsItem item, float x, float y, float w, float h, float anchor)
+        {
+            bool line = w > 600;
             int d = Ui.Dir;
-            Ui.Card(feed, 0, 0, 1000, newsHeight - 20);
-            Ui.Txt(feed, Localization.Get("latest"), 0, newsHeight / 2 - 44, 920, 44, UITheme.Caption + 2, UITheme.InkMuted, Lead, true);
-            if (news.Count == 0) Ui.Txt(feed, Localization.Get("no_news"), 0, -20, 860, 100, UITheme.Body, UITheme.InkMuted);
-            float row = (newsHeight - 100) / newsRows;
+            string shape = line ? "ui_pill" : "ui_card";
+            var bar = Ui.Node(feed, "news-bar", x, y, w, h, anchor, 0);
+            Ui.Img(bar, shape, 0, 0, w + 6, h + 6, UITheme.Primary200);
+            Ui.Clickable(Ui.Img(bar, shape, 0, 0, w, h, UITheme.Surface), OpenSheet, false);
+            float head = w / 2 - (line ? 48 : 42);
+            // an arrow pointing up
+            foreach (int side in new[] { -1, 1 })
+                Ui.Img(bar, "ui_pill", -head * d + side * 8, line ? 0 : 22, 28, 8, UITheme.Primary200).transform.localRotation = Quaternion.Euler(0, 0, -45 * side);
+            if (item == null)
+            {
+                Ui.Txt(bar, Localization.Get("latest"), 0, 1, w - 160, h, 30, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+                return;
+            }
+            if (item.Who != null) Face(bar, item.Who, head * d, line ? 0 : 16, line ? 68 : 58);
+            float tag = item.Amount == null ? 0 : 150, room = line ? w - 96 - 84 - tag : w - 170;
+            Ui.Txt(bar, item.Text, (head - 46 - room / 2) * d, line ? 1 : item.Amount == null ? 0 : 18, room, h, line ? 32 : 24, UITheme.Ink, Lead, true);
+            if (item.Amount != null) Amount(bar, item, line ? (-head + 46 + tag / 2) * d : (head - 46 - 60) * d, line ? 0 : -34, line ? tag : 120, line ? 54 : 38);
+        }
+
+        private static void Face(Transform parent, Player p, float x, float y, float size)
+        {
+            Ui.Img(parent, "ui_circle", x, y, size, size, UITheme.Players[p.SeatIndex]);
+            Ui.Img(parent, "face_" + p.AvatarId, x, y, size - 6, size - 6);
+        }
+
+        private static void Amount(Transform parent, NewsItem item, float x, float y, float w, float h)
+        {
+            Ui.Img(parent, "ui_pill", x, y, w, h, item.Colour);
+            Ui.Txt(parent, item.Amount, x, y + 1, w - 10, h, h * .56f, Color.white, TextAnchor.MiddleCenter, true);
+        }
+
+        // ---- the sheet with everything that happened ------------------------------------
+
+        private const float SheetWidth = 1500, RowHeight = 88;
+        private bool open;
+        private float slid; // 0 below the display, 1 up
+        private RectTransform card, list;
+        private Image shade;
+
+        private void OpenSheet()
+        {
+            open = true;
+            Ui.Clear(sheet);
+            var back = Ui.Bleed(sheet, "shade");
+            shade = Ui.Paint(back, "ui_glow", new Color(.05f, .09f, .2f, 0));
+            shade.sprite = null;
+            Ui.Clickable(shade, CloseSheet, false);
+            float h = SheetHeight;
+            card = Ui.Node(sheet, "sheet-card", 0, -h, SheetWidth, h, .5f, 0);
+            Ui.Card(card, 0, 0, SheetWidth, h);
+            Ui.Txt(card, Localization.Get("latest"), 0, h / 2 - 60, 800, 70, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(card, Localization.Get("close"), -(SheetWidth / 2 - 160) * Ui.Dir, h / 2 - 60, 240, 84, UITheme.Primary600, CloseSheet);
+            // The list can be dragged; a press anywhere on it closes the sheet.
+            var window = Ui.Node(card, "window", 0, -52, SheetWidth - 60, h - 150);
+            window.gameObject.AddComponent<RectMask2D>();
+            var touch = Ui.Img(window, "ui_tile", 0, 0, SheetWidth - 60, h - 150, UITheme.Surface);
+            Ui.Clickable(touch, CloseSheet, false);
+            list = Ui.Node(window, "list", 0, 0, SheetWidth - 60, 0, .5f, 1);
+            list.pivot = new Vector2(.5f, 1);
+            var scroll = window.gameObject.AddComponent<ScrollRect>();
+            scroll.content = list;
+            scroll.viewport = window;
+            scroll.horizontal = false;
+            scroll.scrollSensitivity = 40;
+            FillSheet();
+        }
+
+        private float SheetHeight => ((RectTransform)transform).rect.height - 70;
+
+        private void CloseSheet() => open = false;
+
+        private void FillSheet()
+        {
+            Ui.Clear(list);
+            int d = Ui.Dir;
+            float half = (SheetWidth - 60) / 2;
+            list.sizeDelta = new Vector2(SheetWidth - 60, Mathf.Max(1, news.Count) * RowHeight);
+            if (news.Count == 0) Ui.Txt(list, Localization.Get("no_news"), 0, -200, 1200, 100, UITheme.H3, UITheme.InkMuted, TextAnchor.MiddleCenter, false, .5f, 1);
             for (int i = 0; i < news.Count; i++)
             {
                 var item = news[i];
-                float y = newsHeight / 2 - 76 - row * (i + .5f);
-                if (i == 0) Ui.Img(feed, "ui_tile", 0, y, 960, row - 6, UITheme.Primary50);
-                if (item.Who != null)
-                {
-                    Ui.Img(feed, "ui_circle", 430 * d, y, 64, 64, UITheme.Players[item.Who.SeatIndex]);
-                    Ui.Img(feed, "face_" + item.Who.AvatarId, 430 * d, y, 58, 58);
-                }
-                Ui.Txt(feed, item.Text, 75 * d, y + 1, 600, 60, 31, i == 0 ? UITheme.Ink : UITheme.InkMuted, Lead, i == 0);
-                if (item.Amount == null) continue;
-                Ui.Img(feed, "ui_pill", -385 * d, y, 160, 54, item.Colour);
-                Ui.Txt(feed, item.Amount, -385 * d, y + 1, 150, 54, 30, Color.white, TextAnchor.MiddleCenter, true);
+                var row = Ui.Node(list, "row", 0, -RowHeight * (i + .5f), SheetWidth - 60, RowHeight, .5f, 1);
+                if (i % 2 == 0) Ui.Img(row, "ui_tile", 0, 0, SheetWidth - 70, RowHeight - 4, i == 0 ? UITheme.Primary50 : UITheme.Bg);
+                if (item.Who != null) Face(row, item.Who, (half - 60) * d, 0, 70);
+                Ui.Txt(row, item.Text, (half - 120 - 500) * d, 1, 1000, 60, 33, i == 0 ? UITheme.Ink : UITheme.InkMuted, Lead, true);
+                if (item.Amount != null) Amount(row, item, -(half - 110) * d, 0, 170, 56);
             }
         }
 
+        private void Slide()
+        {
+            if (card == null) return;
+            slid = Mathf.MoveTowards(slid, open ? 1 : 0, Time.deltaTime / .28f);
+            float h = SheetHeight, k = Ui.InOut(slid);
+            card.anchoredPosition = new Vector2(0, -h / 2 - 60 + (h + 40) * k);
+            shade.color = new Color(.05f, .09f, .2f, .55f * k);
+            if (open || slid > 0) return;
+            Ui.Clear(sheet);
+            card = null;
+        }
+
         // ---- table and board views ---------------------------------------------------
+
+        private const float Behind = .22f; // the room stays faintly visible around the board
 
         private void Show(bool boardOnTop)
         {
             onBoard = boardOnTop;
             boardGroup.alpha = boardOnTop ? 1 : 0;
-            roomGroup.alpha = boardOnTop ? 0 : 1;
+            roomGroup.alpha = boardOnTop ? Behind : 1;
             boardGroup.blocksRaycasts = boardOnTop;
             roomGroup.blocksRaycasts = !boardOnTop;
         }
@@ -287,13 +378,14 @@ namespace BankAlHazz.UI
             boardGroup.blocksRaycasts = toBoard;
             roomGroup.blocksRaycasts = !toBoard;
             onBoard = toBoard;
+            DrawNews();
             var inner = (RectTransform)boardGroup.transform;
             // The board grows out of the table and shrinks back into it.
             yield return Ui.Tween(.42f, Ui.InOut, k =>
             {
                 float v = toBoard ? k : 1 - k, s = .45f + .55f * v;
                 boardGroup.alpha = Mathf.Clamp01(v * 1.6f);
-                roomGroup.alpha = 1 - v;
+                roomGroup.alpha = 1 - (1 - Behind) * v;
                 inner.localScale = new Vector3(s, s, 1);
             });
         }
@@ -440,23 +532,29 @@ namespace BankAlHazz.UI
             if (p == me) Panel(status);
         }
 
+        /// <summary>
+        /// The bottom corners: what to do now under the right thumb, the two lists
+        /// under the left one. With nothing to do, the corner says who is playing.
+        /// </summary>
         private void Panel(string status, params object[][] buttons) // { key, value, colour, icon }
         {
             Ui.Clear(panel);
+            float x = -Edge - MainWidth / 2, y = Edge + BarHeight / 2;
             if (status != "")
             {
-                Ui.Img(panel, "ui_pill", 0, 162, Mathf.Clamp(150 + status.Length * 24, 320, 960), 72, UITheme.Primary50);
-                Ui.Txt(panel, status, 0, 164, 940, 60, UITheme.H3, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+                // over the buttons, or in their place
+                float above = buttons.Length == 0 ? y : y + buttons.Length * (BarHeight + 14) - 14;
+                Ui.Img(panel, "ui_pill", x, above, MainWidth, buttons.Length == 0 ? 84 : 64, buttons.Length == 0 ? UITheme.Primary50 : UITheme.Primary700, 1, 0);
+                Ui.Txt(panel, status, x, above + 2, MainWidth - 40, 60, buttons.Length == 0 ? 32 : 28, buttons.Length == 0 ? UITheme.Primary700 : Color.white, TextAnchor.MiddleCenter, true, 1, 0);
             }
-            float w = buttons.Length <= 1 ? 620 : (1000f - 20 * (buttons.Length - 1)) / buttons.Length;
             for (int i = 0; i < buttons.Length; i++)
             {
                 var b = buttons[i];
                 string value = (string)b[1];
-                Ui.Btn(panel, Localization.Get((string)b[0]), (buttons.Length - 1) * (w + 20) / 2 * Ui.Dir - i * (w + 20) * Ui.Dir, 48, w, 132, (Color)b[2], () => Pick(value), (string)b[3]);
+                Ui.Btn(panel, Localization.Get((string)b[0]), x, y + i * (BarHeight + 14), MainWidth, BarHeight + 8, (Color)b[2], () => Pick(value), (string)b[3], 1, 0);
             }
-            Ui.Btn(panel, Localization.Get("my_cities"), 252 * Ui.Dir, -110, 480, 104, UITheme.Surface, () => dialogs.ShowMyCities(me, OpenCity), "icon_house", .5f, .5f, UITheme.Primary700);
-            Ui.Btn(panel, Localization.Get("scores"), -252 * Ui.Dir, -110, 480, 104, UITheme.Surface, () => dialogs.ShowScores(seats, game.CurrentPlayer), "icon_trophy", .5f, .5f, UITheme.Primary700);
+            Ui.IconBtn(panel, "icon_house", Edge + BarHeight / 2, y, BarHeight, () => dialogs.ShowMyCities(me, OpenCity), 0, 0);
+            Ui.IconBtn(panel, "icon_trophy", Edge + BarHeight * 1.5f + 12, y, BarHeight, () => dialogs.ShowScores(seats, game.CurrentPlayer), 0, 0);
         }
 
         private static object[] Option(string key, string value, Color colour, string icon = null) => new object[] { key, value, colour, icon };
