@@ -7,6 +7,10 @@ AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell wm size 1080x1920; adb shell wm density 420
 adb install -r "$APK" || exit 1
+# A phone with a camera hole, like most: the picture must go behind it.
+"$AAPT" dump xmltree "$APK" --file AndroidManifest.xml | grep -iE "activity|theme|cutout|aspect|orientation|meta-data|name\(" | cut -c1-170 | head -60
+"$AAPT" dump resources "$APK" | grep -iA8 "style/.*\(Unity\|Game\)" | cut -c1-170 | head -60
+adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall || adb shell cmd overlay list | grep -i cutout
 adb logcat -c
 if [ "${STARTS:-0}" -gt 0 ]; then
   bad=0
@@ -35,6 +39,7 @@ if adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sd
   tap 775 1240; sleep 30                        # "Continue" on Unity's emulator warning
 fi
 shot 1-menu
+adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=|fl=|sim=" | cut -c1-240 | head -20
 tap 710 1720; sleep 12; shot 2-table          # start
 tap 540 1657; sleep 3; shot 3-dice            # roll
 sleep 9; shot 4-landed
