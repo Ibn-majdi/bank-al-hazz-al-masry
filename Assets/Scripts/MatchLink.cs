@@ -8,7 +8,7 @@ namespace BankAlHazz
     /// <summary>One seat of a match, as agreed before it starts.</summary>
     public class SeatPlan
     {
-        public string Id = "", Name = "", Avatar = "", Vehicle = "bicycle", Cards = "", Theme = Account.CommonTheme; // Cards: helper cards brought along
+        public string Id = "", Name = "", Avatar = "", Vehicle = "bicycle", Cards = "", Theme = Account.CommonTheme, Outfit = Wardrobe.Plain; // Cards: helper cards brought along
         public bool IsAI;
     }
 
@@ -40,7 +40,7 @@ namespace BankAlHazz
         {
             var b = new StringBuilder(BoardSize + "|" + Minutes + "|" + Seed);
             foreach (var s in Seats)
-                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name)).Append(',').Append(s.Vehicle).Append(',').Append(s.Cards).Append(',').Append(s.Theme);
+                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name)).Append(',').Append(s.Vehicle).Append(',').Append(s.Cards).Append(',').Append(s.Theme).Append(',').Append(s.Outfit);
             return b.ToString();
         }
 
@@ -55,8 +55,8 @@ namespace BankAlHazz
             for (int i = 3; i < parts.Length; i++)
             {
                 var f = parts[i].Split(',');
-                if (f.Length != 7) return null;
-                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])), Vehicle = Account.Vehicle(f[4]), Cards = PowerCards.Clean(f[5]), Theme = Account.Theme(f[6]) });
+                if (f.Length != 8) return null;
+                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])), Vehicle = Account.Vehicle(f[4]), Cards = PowerCards.Clean(f[5]), Theme = Account.Theme(f[6]), Outfit = Wardrobe.Clean(f[7]) });
             }
             return plan;
         }
@@ -151,6 +151,10 @@ namespace BankAlHazz
         void Request(int step, string choice);                    // everyone else
         bool NearlyFull { get; }                                  // host: end the match soon
 
+        /// <summary>Say a ready phrase to the others. Not part of the match: it may arrive late or never.</summary>
+        void Say(int phrase);
+        bool TryHear(out int seat, out int phrase);
+
         string Problem { get; }   // text key to show, or null
         void Leave();
     }
@@ -180,6 +184,8 @@ namespace BankAlHazz
         public bool TryRequest(int seat, int step, out string choice) { choice = null; return false; }
         public void Request(int step, string choice) { }
         public bool NearlyFull => false;
+        public void Say(int phrase) { }
+        public bool TryHear(out int seat, out int phrase) { seat = phrase = 0; return false; }
         public string Problem => null;
         public void Leave() { }
     }

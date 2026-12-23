@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -7,7 +8,8 @@ namespace BankAlHazz.UI
     /// Brings a flat character picture to life. The picture is drawn on a fine
     /// grid and the grid is bent every frame: breathing, head turns, hair, a
     /// waving arm, hops and sadness. Eyelids are a second small picture on the
-    /// same bent grid (Tools/make_blinks.py). No extra art or 3D model needed.
+    /// same bent grid (Tools/make_blinks.py), and so are the expressions
+    /// (Tools/make_moods.py) and coloured clothes (Tools/make_wardrobe.py). No extra art or 3D model needed.
     /// Rig numbers are pixels of the sprite, measured from its top left.
     /// </summary>
     public class LiveFigure : MaskableGraphic
@@ -20,6 +22,7 @@ namespace BankAlHazz.UI
             public bool ArmIsLevel;      // reaches sideways instead of up
             public float HairRadius, WaveDegrees;
             public Rect Eyes;
+            public Rect Face;            // the box of the expressions and the glasses
             public Vector2 Jaw;          // middle of the lower lip
             public float JawReach;
             public float SeamX, SeamY;   // an empty column between the hand and the hair, down to SeamY
@@ -33,10 +36,10 @@ namespace BankAlHazz.UI
         {
             switch (art)
             {
-                case "avatar_01_businessman": return new Rig { Width = 391, Height = 1024, Neck = new Vector2(215, 250), Elbow = new Vector2(62, 445), Arm = Box(0, 280, 104, 440), WaveDegrees = 7, Eyes = Box(111, 104, 235, 167), Jaw = new Vector2(180, 212), JawReach = 50 };
-                case "avatar_02_businesswoman": return new Rig { Width = 494, Height = 1024, Neck = new Vector2(262, 235), Elbow = new Vector2(170, 400), Arm = Box(0, 365, 165, 515), ArmIsLevel = true, Hair = new Vector2(80, 330), HairRadius = 150, WaveDegrees = 9, Eyes = Box(183, 102, 309, 162), Jaw = new Vector2(255, 200), JawReach = 44 };
-                case "avatar_03_alexandrian": return new Rig { Width = 387, Height = 1024, Neck = new Vector2(230, 270), Elbow = new Vector2(55, 440), Arm = Box(0, 235, 96, 440), WaveDegrees = 9, Eyes = Box(113, 117, 247, 188), Jaw = new Vector2(207, 236), JawReach = 56 };
-                case "avatar_04_student": return new Rig { Width = 445, Height = 1024, Neck = new Vector2(245, 285), Elbow = new Vector2(62, 395), Arm = Box(0, 155, 122, 395), SeamX = 118, SeamY = 292, Hair = new Vector2(350, 130), HairRadius = 150, WaveDegrees = 15, Eyes = Box(154, 158, 280, 221), Jaw = new Vector2(222, 262), JawReach = 50 };
+                case "avatar_01_businessman": return new Rig { Width = 391, Height = 1024, Neck = new Vector2(215, 250), Elbow = new Vector2(62, 445), Arm = Box(0, 280, 104, 440), WaveDegrees = 7, Eyes = Box(111, 104, 235, 167), Face = Box(104, 78, 258, 226), Jaw = new Vector2(180, 212), JawReach = 50 };
+                case "avatar_02_businesswoman": return new Rig { Width = 494, Height = 1024, Neck = new Vector2(262, 235), Elbow = new Vector2(170, 400), Arm = Box(0, 365, 165, 515), ArmIsLevel = true, Hair = new Vector2(80, 330), HairRadius = 150, WaveDegrees = 9, Eyes = Box(183, 102, 309, 162), Face = Box(176, 82, 312, 216), Jaw = new Vector2(255, 200), JawReach = 44 };
+                case "avatar_03_alexandrian": return new Rig { Width = 387, Height = 1024, Neck = new Vector2(230, 270), Elbow = new Vector2(55, 440), Arm = Box(0, 235, 96, 440), WaveDegrees = 9, Eyes = Box(113, 117, 247, 188), Face = Box(104, 88, 278, 250), Jaw = new Vector2(207, 236), JawReach = 56 };
+                case "avatar_04_student": return new Rig { Width = 445, Height = 1024, Neck = new Vector2(245, 285), Elbow = new Vector2(62, 395), Arm = Box(0, 155, 122, 395), SeamX = 118, SeamY = 292, Hair = new Vector2(350, 130), HairRadius = 150, WaveDegrees = 15, Eyes = Box(154, 158, 280, 221), Face = Box(146, 138, 300, 280), Jaw = new Vector2(222, 262), JawReach = 50 };
                 default: return new Rig { Width = 1536, Height = 1024, Neck = new Vector2(450, 320), Elbow = new Vector2(560, 545), Hair = new Vector2(522, 478), Eyes = Box(386, 190, 506, 245), Jaw = new Vector2(462, 288), JawReach = 48, Head = new Vector2(405, 200), HeadRadius = 185 };
             }
         }
@@ -47,21 +50,31 @@ namespace BankAlHazz.UI
         private Rig rig;
         private Rect covers, drawn;    // what the sprite shows, and the part of it to draw
         private LiveFigure body;       // set on the eyelids: they follow this figure
-        private LiveFigure lids;
+        private LiveFigure lids, look;                      // eyelids, and the expression under them
+        private readonly List<LiveFigure> worn = new List<LiveFigure>();
+        private bool twin;             // same grid as the body
+        private Vector2[] bent;        // where the grid is now, shared with the clothes
+        private bool stale = true;
         private float scale, fade;
         private int columns, rows;
 
         // current pose
         private float clock, headAngle, armAngle, breath, hair, lift, squash = 1, lidsAt;
-        private float nextBlink, blinkStart = -1, happy, wave, sad, nod, talk, jaw;
+        private float nextBlink, blinkStart = -1, happy, wave, nod, talk, jaw;
+        private Mood mood, shownMood;
+        private float moodLeft, moodShown;
+
+        /// <summary>The expression to go back to when nothing special happens.</summary>
+        public Mood Rest;
 
         public override Texture mainTexture => art != null ? art.texture : base.mainTexture;
 
         /// <summary>A character from the head down to a cut line, standing on y.</summary>
-        public static LiveFigure Bust(Transform parent, string avatar, float x, float bottom, float height, float cutAt = 560)
+        public static LiveFigure Bust(Transform parent, string avatar, float x, float bottom, float height, float cutAt = 560, string outfit = Wardrobe.Plain)
         {
             var r = RigOf(avatar);
-            return Make(parent, avatar, r, Box(0, 0, r.Width, cutAt), x, bottom + height / 2, height / cutAt, 90);
+            // a character shown down to the feet does not fade at the bottom
+            return Make(parent, avatar, r, Box(0, 0, r.Width, cutAt), x, bottom + height / 2, height / cutAt, cutAt >= r.Height ? 0 : 90, outfit);
         }
 
         /// <summary>The banker, who is painted into the room picture. Covers him in place.</summary>
@@ -73,17 +86,38 @@ namespace BankAlHazz.UI
             return Make(room, "board_scene_concept", r, area, (c.x - r.Width / 2) * roomScale, (r.Height / 2 - c.y) * roomScale, roomScale, 0);
         }
 
-        private static LiveFigure Make(Transform parent, string name, Rig r, Rect part, float x, float y, float s, float fadeBottom)
+        private static LiveFigure Make(Transform parent, string name, Rig r, Rect part, float x, float y, float s, float fadeBottom, string outfit = Wardrobe.Plain)
         {
             var node = Ui.Node(parent, name, x, y, part.width * s, part.height * s);
             var f = node.gameObject.AddComponent<LiveFigure>();
             f.Setup(Ui.Art(name), r, Box(0, 0, r.Width, r.Height), part, s, fadeBottom, Mathf.Max(22, (int)(part.width / 12)), Mathf.Max(12, (int)(part.height / 18)));
-            var top = Ui.Node(node, "lids", 0, 0, part.width * s, part.height * s);
-            f.lids = top.gameObject.AddComponent<LiveFigure>();
-            f.lids.Setup(Ui.Art("blink_" + name), r, r.Eyes, r.Eyes, s, 0, 8, 5);
-            f.lids.body = f;
+            if (r.Face.width > 0) f.look = f.Layer("mood_" + name + "_joy", r.Face, 10, 9);
+            f.lids = f.Layer("blink_" + name, r.Eyes, 8, 5);
             f.lids.color = new Color(1, 1, 1, 0);
+            for (int i = 0; i < 3; i++)
+            {
+                int choice = Wardrobe.Choice(outfit, i);
+                if (choice == 0) continue;
+                var cloth = f.Layer("wear_" + name + "_" + Wardrobe.Parts[i], f.covers, f.columns, f.rows);
+                cloth.twin = true;
+                cloth.drawn = part;
+                cloth.fade = fadeBottom;
+                cloth.color = UITheme.Wear(i, choice);
+                f.worn.Add(cloth);
+            }
+            int glasses = Wardrobe.Choice(outfit, Wardrobe.Glasses);
+            if (glasses > 0) f.worn.Add(f.Layer("wear_" + name + "_glasses" + glasses, r.Face, 10, 9));
             return f;
+        }
+
+        /// <summary>A second picture that lies on this figure and moves with it.</summary>
+        private LiveFigure Layer(string picture, Rect box, int nx, int ny)
+        {
+            var node = Ui.Node(transform, picture, 0, 0, drawn.width * scale, drawn.height * scale);
+            var l = node.gameObject.AddComponent<LiveFigure>();
+            l.Setup(Ui.Art(picture), rig, box, box, scale, 0, nx, ny);
+            l.body = this;
+            return l;
         }
 
         private void Setup(Sprite sprite, Rig r, Rect spriteCovers, Rect part, float s, float fadeBottom, int nx, int ny)
@@ -95,8 +129,16 @@ namespace BankAlHazz.UI
         }
 
         public void Wave() => wave = 2.2f;
-        public void Cheer() { happy = 1.7f; wave = 1.7f; sad = 0; }
-        public void Sulk() { sad = 1.9f; happy = 0; }
+        public void Cheer() => Feel(Mood.Joy, 2.6f);
+
+        /// <summary>Show a feeling with the face and the body for a while.</summary>
+        public void Feel(Mood m, float seconds)
+        {
+            mood = m;
+            moodLeft = seconds;
+            happy = m == Mood.Joy ? 1.7f : 0;
+            if (m == Mood.Joy) wave = 1.7f;
+        }
         public void Nod() => nod = 1f;
         /// <summary>Move the mouth for a while, as if saying something.</summary>
         public void Talk(float seconds) => talk = seconds;
@@ -106,17 +148,31 @@ namespace BankAlHazz.UI
             if (rig == null || body != null) return;
             float dt = Time.deltaTime;
             clock += dt;
-            happy = Mathf.Max(0, happy - dt); wave = Mathf.Max(0, wave - dt); sad = Mathf.Max(0, sad - dt); nod = Mathf.Max(0, nod - dt); talk = Mathf.Max(0, talk - dt);
-            float sorrow = Mathf.Min(1, sad * 2.5f), joy = Mathf.Min(1, happy * 2.5f), waving = Mathf.Min(1, wave * 2.5f);
+            happy = Mathf.Max(0, happy - dt); wave = Mathf.Max(0, wave - dt); nod = Mathf.Max(0, nod - dt); talk = Mathf.Max(0, talk - dt);
+            Mood now = moodLeft > 0 ? mood : Rest;
+            moodLeft -= dt;
+            if (now != shownMood)
+            {
+                // one expression goes before the next comes
+                moodShown -= dt * 9;
+                if (moodShown <= 0 || shownMood == Mood.None)
+                {
+                    moodShown = 0;
+                    shownMood = now;
+                    if (now != Mood.None && look != null) look.Picture("mood_" + gameObject.name + "_" + now.ToString().ToLowerInvariant());
+                }
+            }
+            else moodShown = Mathf.Min(1, moodShown + dt * 6);
+            float sorrow = Weight(Mood.Sad), gloat = Weight(Mood.Gloat), pride = Weight(Mood.Proud), rage = Weight(Mood.Angry), joy = Mathf.Min(1, happy * 2.5f), waving = Mathf.Min(1, wave * 2.5f);
 
             jaw = Mathf.Min(1, talk * 4) * Mathf.Max(0f, Mathf.Sin(clock * 19) * .6f + Mathf.Sin(clock * 11.3f) * .5f) * 9;
             breath = Mathf.Sin(clock * 2.1f);
             float idle = Mathf.Sin(clock * .83f) * 1.9f + Mathf.Sin(clock * 1.37f + 1) * 1.1f;
-            headAngle = idle * (1 - sorrow) + joy * Mathf.Sin(clock * 9) * 3.2f + sorrow * (7 + Mathf.Sin(clock * 5) * 1.5f) + Mathf.Sin(nod * Mathf.PI * 3) * nod * 5;
+            headAngle = idle * (1 - Mathf.Max(sorrow, rage)) + gloat * Mathf.Sin(clock * 13) * 2.4f - pride * 5 + rage * Mathf.Sin(clock * 16) * 1.6f + joy * Mathf.Sin(clock * 9) * 3.2f + sorrow * (7 + Mathf.Sin(clock * 5) * 1.5f) + Mathf.Sin(nod * Mathf.PI * 3) * nod * 5;
             armAngle = rig.WaveDegrees * (waving * Mathf.Sin(clock * 11) + (1 - waving) * .22f * Mathf.Sin(clock * 1.6f + 2));
             hair = Mathf.Sin(clock * 1.25f - .6f) * 5 + joy * Mathf.Sin(clock * 9 - 1) * 9;
             float hop = Mathf.Abs(Mathf.Sin(happy * 7.4f)) * joy;
-            lift = hop * 46 - sorrow * 14;
+            lift = hop * 46 - sorrow * 14 + pride * 8 + gloat * Mathf.Abs(Mathf.Sin(clock * 6.5f)) * 9;
             squash = 1 + hop * .035f - joy * (1 - hop) * .03f;
 
             if (blinkStart < 0 && clock >= nextBlink) blinkStart = clock;
@@ -127,10 +183,55 @@ namespace BankAlHazz.UI
                 lidsAt = Mathf.Clamp01(2.6f * (1 - Mathf.Abs(t * 2 - 1)));
                 if (t >= 1) { blinkStart = -1; nextBlink = clock + (Chance.Next(5) == 0 ? .16f : 1.8f + (float)Chance.NextDouble() * 3.2f); }
             }
-            if (sorrow > .5f) lidsAt = 1;
+            // closed already when laughing; a blink would show open lids over the others
+            if (moodShown > .1f && shownMood != Mood.None) lidsAt = 0;
             lids.color = new Color(1, 1, 1, lidsAt * color.a);
+            stale = true;
             SetVerticesDirty();
             lids.SetVerticesDirty();
+            if (look != null)
+            {
+                look.color = new Color(1, 1, 1, shownMood == Mood.None ? 0 : moodShown * color.a);
+                look.SetVerticesDirty();
+            }
+            foreach (var w in worn)
+            {
+                Color c = w.color;
+                w.color = new Color(c.r, c.g, c.b, color.a);
+                w.SetVerticesDirty();
+            }
+        }
+
+        private float Weight(Mood m) => shownMood == m ? moodShown : 0;
+
+        private void Picture(string picture)
+        {
+            gameObject.name = picture;
+            art = Ui.Art(picture);
+            SetMaterialDirty();
+        }
+
+        /// <summary>The body's grid as it is bent now. Worked out once a frame.</summary>
+        private Vector2[] Grid()
+        {
+            if (!stale && bent != null) return bent;
+            stale = false;
+            if (bent == null) bent = new Vector2[(columns + 1) * (rows + 1)];
+            for (int j = 0, k = 0; j <= rows; j++)
+                for (int i = 0; i <= columns; i++) bent[k++] = Bend(At(i, j));
+            return bent;
+        }
+
+        // two columns next to each other at the seam: the hand's and the hair's
+        private int SeamAt => (body == null || twin) && rig.SeamX > 0 ? (int)(rig.SeamX / drawn.width * columns) : -9;
+
+        /// <summary>A crossing of the grid, in the picture at rest.</summary>
+        private Vector2 At(int i, int j)
+        {
+            var p = new Vector2(drawn.x + drawn.width * i / columns, drawn.y + drawn.height * j / rows);
+            int seam = SeamAt;
+            if (i == seam) p.x = rig.SeamX - .05f; else if (i == seam + 1) p.x = rig.SeamX + .05f;
+            return p;
         }
 
         private static float Smooth(float from, float to, float v)
@@ -208,15 +309,13 @@ namespace BankAlHazz.UI
             if (rig == null) return;
             var pose = body != null ? body : this;
             Rect frame = pose.drawn;
-            // two columns next to each other at the seam: the hand's and the hair's
-            float seam = body == null ? rig.SeamX : 0;
-            int w = columns + 1, seamAt = seam > 0 ? (int)(seam / drawn.width * columns) : -9;
+            var grid = body == null || twin ? pose.Grid() : null;
+            int w = columns + 1, seamAt = SeamAt;
             for (int j = 0; j <= rows; j++)
                 for (int i = 0; i <= columns; i++)
                 {
-                    var p = new Vector2(drawn.x + drawn.width * i / columns, drawn.y + drawn.height * j / rows);
-                    if (i == seamAt) p.x = seam - .05f; else if (i == seamAt + 1) p.x = seam + .05f;
-                    Vector2 q = pose.Bend(p);
+                    var p = At(i, j);
+                    Vector2 q = grid != null ? grid[j * w + i] : pose.Bend(p);
                     Color c = color;
                     if (fade > 0) c.a *= Mathf.Clamp01((drawn.yMax - p.y) / fade);
                     vh.AddVert(new Vector3((q.x - frame.x - frame.width / 2) * scale, (frame.y + frame.height / 2 - q.y) * scale, 0), c,
@@ -233,28 +332,53 @@ namespace BankAlHazz.UI
         }
     }
 
-    /// <summary>A round portrait that blinks.</summary>
+    /// <summary>A round portrait that blinks, shows feelings and wears the player's colours.</summary>
     public class LiveFace : MonoBehaviour
     {
         private static readonly System.Random Chance = new System.Random();
-        private Image lids;
-        private float wait;
+        private Image lids, look;
+        private string avatar;
+        private float wait, moodLeft;
+        private Mood mood, shown;
 
-        public static Image Make(Transform parent, string avatar, float x, float y, float size, float ax = .5f, float ay = .5f)
+        /// <summary>The expression to go back to.</summary>
+        public Mood Rest;
+
+        public static Image Make(Transform parent, string avatar, float x, float y, float size, string outfit = Wardrobe.Plain, float ax = .5f, float ay = .5f)
         {
             var face = Ui.Img(parent, "face_" + avatar, x, y, size, size, null, ax, ay);
             var live = face.gameObject.AddComponent<LiveFace>();
-            live.lids = Ui.Img(face.transform, "face_blink_" + avatar.Substring(7), 0, 0, size, size, new Color(1, 1, 1, 0));
+            string who = live.avatar = avatar.Substring(7);
+            live.lids = Ui.Img(face.transform, "face_blink_" + who, 0, 0, size, size, new Color(1, 1, 1, 0));
+            live.look = Ui.Img(face.transform, "face_mood_" + who + "_joy", 0, 0, size, size, new Color(1, 1, 1, 0));
+            for (int i = 0; i < 3; i++)
+                if (Wardrobe.Choice(outfit, i) > 0) Ui.Img(face.transform, "wear_face_" + who + "_" + Wardrobe.Parts[i], 0, 0, size, size, UITheme.Wear(i, Wardrobe.Choice(outfit, i)));
+            int glasses = Wardrobe.Choice(outfit, Wardrobe.Glasses);
+            if (glasses > 0) Ui.Img(face.transform, "wear_face_" + who + "_glasses" + glasses, 0, 0, size, size);
             live.wait = 1 + (float)Chance.NextDouble() * 4;
             return face;
         }
 
+        /// <summary>Show a feeling for a while; the portrait grows so that it is seen.</summary>
+        public void Feel(Mood m, float seconds) { mood = m; moodLeft = seconds; }
+
         private void Update()
         {
+            moodLeft -= Time.deltaTime;
+            Mood now = moodLeft > 0 ? mood : Rest;
+            if (now != shown)
+            {
+                shown = now;
+                look.color = new Color(1, 1, 1, now == Mood.None ? 0 : 1);
+                if (now != Mood.None) look.sprite = Ui.Art("face_mood_" + avatar + "_" + now.ToString().ToLowerInvariant());
+            }
+            float s = Mathf.MoveTowards(transform.localScale.x, moodLeft > 0 ? 1.24f : 1, Time.deltaTime * 2);
+            if (s != transform.localScale.x) transform.localScale = new Vector3(s, s, 1);
+
             wait -= Time.deltaTime;
             if (wait > .13f) return;
-            float shown = wait > 0 ? 1 : 0;
-            if (lids.color.a != shown) lids.color = new Color(1, 1, 1, shown);
+            float closed = wait > 0 && shown == Mood.None ? 1 : 0;
+            if (lids.color.a != closed) lids.color = new Color(1, 1, 1, closed);
             if (wait <= 0) wait = 2 + (float)Chance.NextDouble() * 4;
         }
     }

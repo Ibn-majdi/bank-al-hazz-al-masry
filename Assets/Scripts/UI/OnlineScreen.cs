@@ -10,7 +10,7 @@ namespace BankAlHazz.UI
     /// </summary>
     public class OnlineScreen : MonoBehaviour
     {
-        private const string NameKey = "name", RoomKey = "room", AvatarKey = "avatar";
+        private const string NameKey = "name", RoomKey = "room";
 
         private string playerName, code = "", problem, typing;
         private bool busy;
@@ -23,7 +23,6 @@ namespace BankAlHazz.UI
         private void Start()
         {
             playerName = PlayerPrefs.GetString(NameKey, "");
-            App.Instance.Setup.Avatar = Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, App.Instance.Setup.Avatar), 0, 3);
             Build();
         }
 
@@ -46,7 +45,7 @@ namespace BankAlHazz.UI
         private static string Look()
         {
             string s = Room.IsHost + "|" + Room.BoardSize + "|" + Room.Minutes + "|" + Room.Computers + "|" + Room.Problem;
-            foreach (var m in Room.Members) s += "|" + m.Id + m["name"] + m["avatar"] + Room.IsHostId(m.Id);
+            foreach (var m in Room.Members) s += "|" + m.Id + m["name"] + m["avatar"] + m["look"] + Room.IsHostId(m.Id);
             return s;
         }
 
@@ -92,7 +91,7 @@ namespace BankAlHazz.UI
             MenuScreen.Characters(first, 330, App.Instance.Setup.Avatar, i =>
             {
                 App.Instance.Setup.Avatar = i;
-                PlayerPrefs.SetInt(AvatarKey, i);
+                Profile.Avatar = i;
                 Build();
             });
 
@@ -230,7 +229,7 @@ namespace BankAlHazz.UI
             Ui.Img(first, "ui_card", 0, y, 920, 112, me ? UITheme.Gold200 : UITheme.SurfaceAlt);
             string face = m == null ? "" : Array.IndexOf(MenuScreen.Avatars, m["avatar"]) >= 0 ? m["avatar"] : MenuScreen.Avatars[0];
             Ui.Img(first, "ui_circle", 385 * d, y, 98, 98, m != null || computer ? UITheme.Players[i] : UITheme.Line);
-            if (m != null) LiveFace.Make(first, face, 385 * d, y, 88);
+            if (m != null) LiveFace.Make(first, face, 385 * d, y, 88, m["look"]);
             else if (computer) Ui.Img(first, "icon_dice", 385 * d, y, 62, 62, null);
             string name = m != null ? (m["name"] == "" ? Localization.Get("player") : m["name"]) + (me ? " (" + Localization.Get("you") + ")" : "") : Localization.Get(computer ? "computer" : "empty_seat");
             Ui.Txt(first, name, 60 * d, y + 2, 500, 80, UITheme.H3 - 2, m != null ? UITheme.Ink : UITheme.InkMuted, Lead, m != null);

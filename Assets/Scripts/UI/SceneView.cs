@@ -29,12 +29,18 @@ namespace BankAlHazz.UI
         private readonly List<Text> boardLines = new List<Text>();
         private readonly List<Image> turnMarks = new List<Image>();
         private readonly Dictionary<Player, LiveFigure> figures = new Dictionary<Player, LiveFigure>();
+        private readonly Dictionary<Player, RectTransform> bars = new Dictionary<Player, RectTransform>(); // the grille of a player in jail
+        private readonly HashSet<Player> jailed = new HashSet<Player>();
         private LiveFigure banker;
         private TableBoard table;
         private List<Player> players;
         private float viewWidth, viewHeight, zoom = 1;
         private Vector2 focus;
-        private float clock, lit = 1, talkLeft;
+        private float clock, lit = 1, talkLeft, talkTime;
+        private bool chatting; // the bubble is a phrase somebody sent
+
+        /// <summary>Called with every feeling shown at the table.</summary>
+        public Action<Player, Mood, float> Felt;
 
         public void Build(List<Player> seats, Board board, string theme, float width, float height, Action openScores)
         {
@@ -59,7 +65,7 @@ namespace BankAlHazz.UI
                 float y = top - row * (i + .5f), face = row - 8;
                 turnMarks.Add(Ui.Img(paper, "ui_pill", 0, y, 196, row - 2, UITheme.Gold200));
                 Ui.Img(paper, "ui_circle", 66 * Ui.Dir, y, face, face, UITheme.Players[players[i].SeatIndex]);
-                Ui.Img(paper, "face_" + players[i].AvatarId, 66 * Ui.Dir, y, face - 6, face - 6);
+                LiveFace.Make(paper, players[i].AvatarId, 66 * Ui.Dir, y, face - 6, players[i].Outfit);
                 boardLines.Add(Ui.Txt(paper, "", -28 * Ui.Dir, y + 1, 124, row, players.Count > 2 ? 34 : 42, UITheme.Primary900, TextAnchor.MiddleCenter, true));
             }
 
@@ -75,7 +81,12 @@ namespace BankAlHazz.UI
                 var p = players.Find(q => q.SeatIndex == seat);
                 if (p == null) continue;
                 Vector2 c = At(Seats[seat]);
-                figures[p] = LiveFigure.Bust(world, p.AvatarId, c.x, c.y, Tall[seat]);
+                figures[p] = LiveFigure.Bust(world, p.AvatarId, c.x, c.y, Tall[seat], 560, p.Outfit);
+                var gate = Ui.Node(world, "bars", c.x, c.y + Tall[seat] * .47f, Tall[seat] * .86f, Tall[seat] * .94f);
+                gate.gameObject.AddComponent<RectMask2D>();
+                Ui.Img(gate, "jail_bars", 0, 0, Tall[seat] * .86f, Tall[seat] * .94f);
+                gate.gameObject.SetActive(false);
+                bars[p] = gate;
                 Ui.Img(world, "ui_pill", c.x, c.y + 20, 236, 64, new Color(0, 0, 0, .28f));
                 Ui.Img(world, "ui_pill", c.x, c.y + 26, 232, 62, UITheme.Players[seat]);
                 Ui.Txt(world, p.DisplayName, c.x, c.y + 28, 204, 60, 36, seat == 3 ? UITheme.Primary900 : Color.white, TextAnchor.MiddleCenter, true);
@@ -88,9 +99,23 @@ namespace BankAlHazz.UI
         /// <summary>A short line in a bubble above a player, or the banker when p is null.</summary>
         private void Say(Player p, string key)
         {
+            // what a person said stays long enough to be read
+            if (chatting && talk != null && talkLeft > .8f) return;
+            chatting = false;
+            Bubble(p, Localization.Line(key), 2.1f);
+        }
+
+        /// <summary>A phrase that a player sent to the others.</summary>
+        public void Chat(Player p, string line)
+        {
+            Bubble(p, line, 3.4f);
+            chatting = true;
+        }
+
+        private void Bubble(Player p, string line, float seconds)
+        {
             if (Ui.Fast) return;
             if (talk != null) Destroy(talk.gameObject);
-            string line = Localization.Line(key);
             float w = Mathf.Clamp(130 + line.Length * 21, 240, 560);
             Vector2 at = p == null ? BankerHead + new Vector2(w / 2 + 25, 225) : Seats[p.SeatIndex] + new Vector2(0, -Tall[p.SeatIndex] - 30);
             at.x = Mathf.Clamp(at.x, w / 2 + 20, 1900 - w / 2);
@@ -102,7 +127,7 @@ namespace BankAlHazz.UI
             var tip = Ui.Img(talk, "ui_tile", tail, p == null ? 0 : -46, 34, 34, UITheme.Surface);
             tip.transform.localRotation = Quaternion.Euler(0, 0, 45);
             Ui.Txt(talk, line, 0, 2, w - 44, 96, 42, UITheme.Primary900, TextAnchor.MiddleCenter, true);
-            talkLeft = 2.1f;
+            talkLeft = talkTime = seconds;
             (p == null ? banker : figures[p]).Talk(1.3f);
         }
 
@@ -111,10 +136,51 @@ namespace BankAlHazz.UI
             Spotlight(p);
             figures[p].Wave();
             Say(p, "say_turn");
+            // far ahead of everybody else, and it shows
+            int others = 0;
+            foreach (var q in players) if (q != p && !q.IsBankrupt) others = Mathf.Max(others, q.NetWorth());
+            if (p.NetWorth() > others * 1.3f && !jailed.Contains(p)) Feel(p, Mood.Proud, 3);
         }
 
-        public void Happy(Player p, string key = "say_got") { figures[p].Cheer(); Say(p, key); }
-        public void Unhappy(Player p, string key = "say_paid") { Sfx.Play("sad", .7f); figures[p].Sulk(); Say(p, key); }
+        public void Feel(Player p, Mood mood, float seconds)
+        {
+            if (Ui.Fast || p.IsBankrupt && mood != Mood.Sad) return;
+            figures[p].Feel(mood, seconds);
+            Felt?.Invoke(p, mood, seconds);
+        }
+
+        /// <summary>The others enjoy somebody's bad luck.</summary>
+        public void Gloat(Player over)
+        {
+            foreach (var q in players) if (q != over && !q.IsBankrupt && !jailed.Contains(q)) Feel(q, Mood.Gloat, 2.8f);
+        }
+
+        public void Happy(Player p, string key = "say_got", Mood mood = Mood.Joy) { Feel(p, mood, 2.8f); Say(p, key); }
+        public void Unhappy(Player p, string key = "say_paid", Mood mood = Mood.Sad) { Sfx.Play("sad", .7f); Feel(p, mood, 3); Say(p, key); }
+
+        /// <summary>Bars come down in front of a player, who stays sad behind them.</summary>
+        public void Jail(Player p, bool inside)
+        {
+            if (inside == jailed.Contains(p)) return;
+            if (inside) jailed.Add(p); else jailed.Remove(p);
+            figures[p].Rest = inside ? Mood.Sad : Mood.None;
+            if (inside) bars[p].gameObject.SetActive(true);
+            var grille = (RectTransform)bars[p].GetChild(0);
+            if (inside) grille.anchoredPosition = new Vector2(0, Ui.Fast ? 0 : bars[p].sizeDelta.y);
+        }
+
+        private void MoveBars()
+        {
+            foreach (var pair in bars)
+            {
+                if (!pair.Value.gameObject.activeSelf) continue;
+                bool inside = jailed.Contains(pair.Key);
+                var grille = (RectTransform)pair.Value.GetChild(0);
+                float up = pair.Value.sizeDelta.y, y = Mathf.MoveTowards(grille.anchoredPosition.y, inside ? 0 : up, Time.deltaTime * up * 3.2f);
+                grille.anchoredPosition = new Vector2(0, y);
+                if (!inside && y >= up) pair.Value.gameObject.SetActive(false);
+            }
+        }
 
         public void BankerSays(string key)
         {
@@ -187,7 +253,13 @@ namespace BankAlHazz.UI
         public void RefreshTable(Func<Player, int> square) => table.Refresh(players, square);
 
         /// <summary>A bankrupt player fades at the table.</summary>
-        public void Leave(Player p) => figures[p].color = new Color(1, 1, 1, .35f);
+        public void Leave(Player p)
+        {
+            Feel(p, Mood.Sad, 4);
+            Jail(p, false);
+            figures[p].Rest = Mood.Sad;
+            figures[p].color = new Color(1, 1, 1, .35f);
+        }
 
         private void Update()
         {
@@ -195,19 +267,30 @@ namespace BankAlHazz.UI
             clock += Time.deltaTime;
             glow.color = new Color(1f, .88f, .5f, lit * (.72f + .2f * Mathf.Sin(clock * Mathf.PI * 2 / 2.4f)));
             dark.color = new Color(.04f, .07f, .2f, lit * .32f);
+            MoveBars();
             if (talk == null) return;
             talkLeft -= Time.deltaTime;
-            float s = talkLeft > 1.9f ? 1 - (talkLeft - 1.9f) * 3 : Mathf.Clamp01(talkLeft * 7);
+            float s = talkLeft > talkTime - .2f ? 1 - (talkLeft - talkTime + .2f) * 3 : Mathf.Clamp01(talkLeft * 7);
             talk.localScale = new Vector3(s, s, 1);
-            if (talkLeft <= 0) { Destroy(talk.gameObject); talk = null; }
+            if (talkLeft <= 0) { Destroy(talk.gameObject); talk = null; chatting = false; }
         }
 
         /// <summary>Coins and notes fly between a chair and the banker's drawer, or between two chairs.</summary>
-        public IEnumerator Pay(Player from, Player to)
+        public IEnumerator Pay(Player from, Player to, int amount = 0, bool bought = false)
         {
-            if (from == null) { BankerSays("bank_pays"); figures[to].Cheer(); }
-            else if (to == null) { figures[from].Sulk(); banker.Nod(); banker.Wave(); }
-            else { Unhappy(from); figures[to].Cheer(); }
+            if (from == null) { BankerSays("bank_pays"); Feel(to, Mood.Joy, 2.8f); }
+            else if (to == null)
+            {
+                if (!bought)
+                {
+                    Feel(from, Mood.Sad, 3);
+                    if (amount >= 100) Gloat(from);
+                }
+                banker.Nod();
+                banker.Wave();
+            }
+            // a rent: the owner enjoys it, and a big one makes the payer angry
+            else { Unhappy(from, "say_paid", amount >= 200 ? Mood.Angry : Mood.Sad); Feel(to, Mood.Gloat, 3); }
             Vector2 a = At(from == null ? Drawer : Chairs[from.SeatIndex]), b = At(to == null ? Drawer : Chairs[to.SeatIndex]);
             var items = new List<RectTransform>();
             for (int i = 0; i < 7; i++) items.Add(Ui.Img(world, i % 3 == 0 ? "icon_banknotes" : "icon_coin", a.x, a.y, 90, 90).rectTransform);

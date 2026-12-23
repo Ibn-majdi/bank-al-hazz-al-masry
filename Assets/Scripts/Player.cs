@@ -18,6 +18,7 @@ namespace BankAlHazz
         // Cosmetic only — transport token, never affects gameplay.
         public string TokenId = "bicycle"; // a vehicle of Account.Store
         public string AvatarId;
+        public string Outfit = Wardrobe.Plain; // the player's own colours for it
 
         public int Cash = GameConfig.StartingCash;
         public int Position;

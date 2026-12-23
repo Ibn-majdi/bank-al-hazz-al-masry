@@ -71,4 +71,6 @@
 
 ملفات `blink_*` و`face_blink_*` (العين المقفولة للشخصيات والبنك) بيعملها `Tools/make_blinks.py` من الأصول المعتمدة نفسها، من غير رسم جديد.
 
+ملفات `mood_*` و`face_mood_*` (التعبيرات) بيعملها `Tools/make_moods.py`، و`wear_*` و`wear_face_*` و`icon_glasses*` و`jail_bars` و`icon_chat` (اللبس الملوّن والنضارات والقضبان وزرار الشات) بيعملها `Tools/make_wardrobe.py`. كله من الأصول المعتمدة أو مرسوم بالكود، من غير توليد صور.
+
 مولّدة من `Assets/Art/` بسكريبت `Tools/prepare_art.py` (تفريغ خلفية، قص، تصغير، أشكال الواجهة، الزهر، الوشوش). **ما تتعدلش بالإيد**؛ عدّل الأصل أو السكريبت. إعدادات الاستيراد في `Assets/Editor/ArtImporter.cs`. الخط Cairo (رخصة OFL) في `Assets/Resources/Fonts`.

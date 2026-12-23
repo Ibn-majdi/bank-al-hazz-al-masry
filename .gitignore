@@ -78,3 +78,5 @@ Tests/*/bin/
 Tests/*/obj/
 !Tests/UnityCompile/UnityCompile.csproj
 !Tests/Preview/Preview.csproj
+
+__pycache__/

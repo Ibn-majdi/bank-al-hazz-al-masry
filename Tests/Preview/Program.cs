@@ -24,7 +24,7 @@ var rng = new System.Random(seed); var fate = new System.Random(seed); MatchActi
 typeof(App).GetMethod("Boot", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
 App.Instance.Setup.Opponents = int.Parse(args[5]); App.Instance.Setup.BoardSize = int.Parse(args[6]); App.Instance.Setup.Minutes = int.Parse(args[7]);
 for (int i = 0; i < 26; i++) World.Frame(); Shot("01-menu");
-if (args.Length <= 8) Shopping();
+if (args.Length <= 8) { Shopping(); Dressing(); }
 if (args.Length > 8 && args[8] == "poses") { OnlineRun.Poses(Shot); Save(); return; }
 if (args.Length > 8) { OnlineRun.Go(args[8], rng, Shot); Save(); return; }
 App.Instance.ShowMatch(); World.Frame();
@@ -34,7 +34,7 @@ object Field(string n) => typeof(MatchScreen).GetField(n, BindingFlags.NonPublic
 var boardView = (BoardView)Field("boardView"); var dialogs = (Dialogs)Field("dialogs");
 Transform Find(string name) => World.Active(World.Roots).LastOrDefault(t => t.gameObject.name == name);
 
-int managed = 0, driven = 0, frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
+int barred = 0, managed = 0, driven = 0, frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
 for (; frame < 400000; frame++)
 {
     World.Frame();
@@ -50,6 +50,12 @@ for (; frame < 400000; frame++)
     }
     // the sheet with all the news, once there is something on it
     if (frame == 2400) Call("OpenSheet"); if (frame == 2420) Shot("15-news"); if (frame == 2440) Call("CloseSheet"); if (frame == 2460 && Find("sheet-card") != null) throw new Exception("The sheet stayed open");
+    // the ready phrases, and the computer's answer
+    if (frame == 700) Call("OpenPhrases"); if (frame == 710) Shot("17-phrases");
+    if (frame == 712) World.Active(World.Roots).Where(t => t.gameObject.name == "phrase").ElementAt(seed % QuickChat.Count).gameObject.GetComponent<Button>().onClick.go();
+    if (frame == 735) Shot("18-said"); if (frame == 785) Shot("19-answered");
+    if (Find("jail_bars") != null && World.Active(World.Roots).Any(t => t.gameObject.name == "bars") && ++barred == 40) Shot("20-behind-bars");
+    foreach (var e in World.Active(World.Roots)) if (e.gameObject.name.StartsWith("mood_") && e.gameObject.GetComponent<LiveFigure>().color.a > .9f && Find("room") != null && ((CanvasGroup)Field("roomGroup")).alpha == 1) Shot("40-" + e.gameObject.name[(e.gameObject.name.LastIndexOf('_') + 1)..]);
     // the owner's view of a city that can be built on or mortgaged
     var mine = game.Players[0].Properties.LastOrDefault(q => q.IsStreet);
     if (!shots.ContainsKey("12-city-manage") && managed == 0 && frame > 6000 && asking && top == null && mine != null && (bool)Field("canManage"))
@@ -91,6 +97,20 @@ void Shopping()
     string[] tables = { "general", "alexandria", "cairo", "aswan" }, rides = { "bicycle", "scooter", "private_jet", "limousine" };
     foreach (string id in new[] { tables[seed % 4], rides[seed % 4] }) { mine.Buy(id); mine.Use(id); }
     App.Instance.ShowMenu(); World.Frame(); World.Frame(); Shot("31-menu-after");
+}
+// the character's clothes, for each of the four
+void Dressing()
+{
+    string[] looks = { "1512", "2321", "7403", "3630" };
+    for (int i = 0; i < 4; i++)
+    {
+        App.Instance.Setup.Avatar = i; Profile.Dress(MenuScreen.Avatars[i], looks[i]); App.Instance.ShowWardrobe();
+        for (int f = 0; f < 30; f++) World.Frame();
+        Shot("32-wardrobe-" + i);
+        foreach (var t in World.Active(World.Roots).Where(t => t.gameObject.GetComponent<Button>() != null).ToList()) if (!t.dead && World.Active(World.Roots).Any(q => q.gameObject.name == "wardrobe") && t.parent.gameObject.name == "wardrobe" && t.gameObject.name == "ui_circle") { t.gameObject.GetComponent<Button>().onClick.go(); World.Frame(); }
+        App.Instance.Setup.Avatar = i; Profile.Dress(MenuScreen.Avatars[i], looks[i]);
+    }
+    App.Instance.Setup.Avatar = seed % 4; App.Instance.ShowMenu(); for (int f = 0; f < 30; f++) World.Frame(); Shot("33-menu-dressed");
 }
 void Call(string n) => typeof(MatchScreen).GetMethod(n, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, null);
 void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? args[8] : args[5])}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));
@@ -161,7 +181,7 @@ void Shot(string name)
             if (live is not null && alpha * live.color.a > .01f)
             {
                 var vh = new VertexHelper(); typeof(LiveFigure).GetMethod("OnPopulateMesh", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(live, new object[] { vh });
-                items.Add(new { m, w = size.x, h = size.y, clip, c = C(live.color, alpha), art = t.gameObject.name == "lids" ? "blink_" + t.parent.gameObject.name : t.gameObject.name, mesh = vh.verts.Select(v => new[] { v.p.x, -v.p.y, v.uv.x, 1 - v.uv.y, v.a / live.color.a }).ToList(), tris = vh.tris });
+                items.Add(new { m, w = size.x, h = size.y, clip, c = C(live.color, alpha), art = t.gameObject.name, mesh = vh.verts.Select(v => new[] { v.p.x, -v.p.y, v.uv.x, 1 - v.uv.y, v.a / live.color.a }).ToList(), tris = vh.tris });
             }
             if (txt is not null && alpha > .01f && txt.text != "") items.Add(new { m, w = size.x, h = size.y, clip, c = C(txt.color, alpha), text = txt.text, font = txt.font.name, size = txt.fontSize, align = txt.alignment.ToString(), arc = t.gameObject.GetComponent<ArcText>()?.Radius ?? 0 });
         }

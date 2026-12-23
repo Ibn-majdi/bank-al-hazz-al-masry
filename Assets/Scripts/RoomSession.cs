@@ -56,7 +56,7 @@ namespace BankAlHazz
     /// </summary>
     public class RoomSession : IMatchLink
     {
-        public const string Protocol = "3";
+        public const string Protocol = "4";
         private const int PageLength = 1800, MaxPages = 13;
         private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
         private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry
@@ -68,7 +68,7 @@ namespace BankAlHazz
         private int alive, failures;
         private Dictionary<string, string> forLobby = new Dictionary<string, string>(), forMe = new Dictionary<string, string>();
 
-        private class Sign { public string Beat; public float At; }
+        private class Sign { public string Beat, Said; public float At; }
         private readonly Dictionary<string, Sign> signs = new Dictionary<string, Sign>();
 
         // the match on this phone
@@ -109,7 +109,7 @@ namespace BankAlHazz
         };
 
         private static Dictionary<string, string> Card(SeatPlan me) =>
-            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "theme", me.Theme }, { "req", "" }, { "t", "0" } };
+            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "theme", me.Theme }, { "look", me.Outfit }, { "say", "" }, { "req", "" }, { "t", "0" } };
 
         public static string CleanCode(string raw)
         {
@@ -153,7 +153,7 @@ namespace BankAlHazz
             if (!CanStart) return;
             var plan = new MatchPlan { BoardSize = BoardSize, Minutes = Minutes, Seed = MatchAction.NewSeed() };
             foreach (var m in lobby.Members)
-                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]), Theme = Account.Theme(m["theme"]) });
+                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]), Theme = Account.Theme(m["theme"]), Outfit = Wardrobe.Clean(m["look"]) });
             for (int i = Computers; i > 0; i--)
                 plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0], Vehicle = Account.ComputerVehicle(plan.Seats) });
             for (int i = 0; i < MaxPages; i++) if (lobby["l" + i] != "") Write("l" + i, "");
@@ -166,6 +166,7 @@ namespace BankAlHazz
             Plan = MatchPlan.Decode(lobby["plan"]);
             match = Number("m", 0);
             MySeat = Plan.SeatOf(MyId);
+            heard.Clear();
             ReadLog();
             Rewind();
         }
@@ -243,6 +244,7 @@ namespace BankAlHazz
                 Sign s;
                 if (!signs.TryGetValue(m.Id, out s)) signs[m.Id] = s = new Sign { Beat = m["t"], At = clock };
                 if (s.Beat != m["t"]) { s.Beat = m["t"]; s.At = clock; }
+                Listen(m, s);
             }
 
             if (IsHost)
@@ -341,6 +343,40 @@ namespace BankAlHazz
             if (f.Length != 3 || f[0] != match.ToString() || f[1] != step.ToString()) return false;
             choice = f[2];
             return true;
+        }
+
+        // ---- ready phrases -------------------------------------------------------------------
+
+        private int said;
+        private readonly Queue<KeyValuePair<int, int>> heard = new Queue<KeyValuePair<int, int>>(); // seat, phrase
+
+        public void Say(int phrase)
+        {
+            int before, last;
+            // after the app was closed, go on counting where the room last heard this phone
+            if (said == 0 && QuickChat.Decode(lobby.Member(MyId)?["say"], out before, out last)) said = before;
+            forMe["say"] = QuickChat.Encode(++said, phrase);
+        }
+
+        public bool TryHear(out int seat, out int phrase)
+        {
+            seat = phrase = 0;
+            if (heard.Count == 0) return false;
+            var next = heard.Dequeue();
+            seat = next.Key;
+            phrase = next.Value;
+            return true;
+        }
+
+        /// <summary>Notice a new phrase. What was said before this phone came is old news.</summary>
+        private void Listen(LobbyMember m, Sign s)
+        {
+            string now = m["say"], before = s.Said;
+            s.Said = now;
+            int turn, phrase;
+            if (before == null || before == now || match == 0 || m.Id == MyId || !QuickChat.Decode(now, out turn, out phrase)) return;
+            int seat = Plan.SeatOf(m.Id);
+            if (seat >= 0 && heard.Count < 8) heard.Enqueue(new KeyValuePair<int, int>(seat, phrase));
         }
 
         public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : !IsHost && Silent(lobby.HostId) > HostGoneAfter ? "p_host_gone" : null;

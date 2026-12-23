@@ -28,14 +28,14 @@ static class OnlineRun
         var app = World.Active(World.Roots).First(t => t.gameObject.name == "SafeArea");
         foreach (var k in app.kids) k.gameObject.SetActive(false);
         var root = Ui.Fill(app, "poses"); Ui.Paint(root, "ui_glow", UITheme.Primary50).sprite = null;
-        var figures = Enumerable.Range(0, 4).Select(i => LiveFigure.Bust(root, MenuScreen.Avatars[i], -250 - i % 2 * 440, 20 - i / 2 * 500, 440)).ToList();
+        var figures = Enumerable.Range(0, 4).Select(i => LiveFigure.Bust(root, MenuScreen.Avatars[i], -250 - i % 2 * 440, 20 - i / 2 * 500, 440, 560, new[] { "0000", "1312", "2583", "4171" }[i])).ToList();
         var window = Ui.Node(root, "window", 480, 0, 900, 1000); window.gameObject.AddComponent<RectMask2D>();
         var room = Ui.Node(window, "room", 330, -260, 1920, 1280); Ui.Img(room, "board_scene_concept", 0, 0, 1920, 1280); var banker = LiveFigure.Banker(room, 1.25f);
-        for (int f = 0; f < 180; f++)
+        for (int f = 0; f < 270; f++)
         {
             if (f == 20) { figures.ForEach(x => x.Wave()); banker.Nod(); banker.Wave(); banker.Talk(2); figures.ForEach(x => x.Talk(2)); }
             if (f == 80) figures.ForEach(x => x.Cheer());
-            if (f == 130) figures.ForEach(x => x.Sulk());
+            if (f >= 110 && f % 40 == 30) figures.ForEach(x => x.Feel(new[] { Mood.Sad, Mood.Gloat, Mood.Proud, Mood.Angry }[(f - 110) / 40], 1.2f));
             World.Frame();
             if (f % 2 == 0) shot("p" + f.ToString("000"));
         }
@@ -72,7 +72,7 @@ static class OnlineRun
         for (int i = 1; i < count; i++)
         {
             var p = phones[i];
-            while (p.Room == null) { bool back = false; RoomSession.Join(p.Net, phones[0].Room.Code.ToLower(), new SeatPlan { Name = names[i], Avatar = MenuScreen.Avatars[i], Vehicle = Account.Store.Where(v => v.Shelf == StoreShelf.Vehicles).ElementAt(i + 2).Id, Cards = "xa" }, (r, e) => { p.Room = r; back = true; }); Until(() => back, "join"); if (p.Room == null && cloud.Room(phones[0].Room.Code).Member("p" + i) != null) { back = false; RoomSession.Return(p.Net, phones[0].Room.LobbyId, (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); } }
+            while (p.Room == null) { bool back = false; RoomSession.Join(p.Net, phones[0].Room.Code.ToLower(), new SeatPlan { Name = names[i], Avatar = MenuScreen.Avatars[i], Vehicle = Account.Store.Where(v => v.Shelf == StoreShelf.Vehicles).ElementAt(i + 2).Id, Cards = "xa", Outfit = "13" + i + "2" }, (r, e) => { p.Room = r; back = true; }); Until(() => back, "join"); if (p.Room == null && cloud.Room(phones[0].Room.Code).Member("p" + i) != null) { back = false; RoomSession.Return(p.Net, phones[0].Room.LobbyId, (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); } }
         }
         Until(() => phones[0].Room.Members.Count == count, "everyone in the room");
         phones[0].Room.Set("minutes", 15); if (count < 4) phones[0].Room.Set("ai", 1);
@@ -87,11 +87,16 @@ static class OnlineRun
         foreach (var p in phones) Open(p);
         app.kids[0].gameObject.SetActive(false); // the menu under them
 
+        // a ready phrase reaches everybody else once, and shows
+        int said = 0; var saidWhere = new HashSet<string>(); void Heard() { foreach (var p in phones.Skip(1).Take(2)) foreach (string where in new[] { "talk", "bubble" }) if (!p.Gone && p.Find(where) != null && World.Active(new[] { p.Find(where) }).Any(t => t.gameObject.GetComponent<Text>()?.text == ArabicShaper.Shape(Localization.Get("chat_4")))) { said++; saidWhere.Add(where); } }
         int frame = 0; bool changed = false, returned = false; int awayAt = 0; string dropped = "";
         for (; phones.Any(p => !p.Gone && !p.Over); frame++)
         {
             if (frame > 200000) throw new Exception("The match never ended");
             Frame();
+            if (frame == 60) typeof(MatchScreen).GetMethod("SendPhrase", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(phones[0].Screen, new object[] { 4 });
+            if (frame < 900) Heard();
+            if (frame == 899 && story != "badnet" && said == 0) throw new Exception("Nobody heard the phrase");
             if (frame == 900) { foreach (var p in phones) p.Root.gameObject.SetActive(p == phones[1]); shot("24-guest-match"); foreach (var p in phones) p.Root.gameObject.SetActive(true); }
             if (!changed && frame > 6000)
             {
@@ -115,6 +120,7 @@ static class OnlineRun
                 if (!asking || ++p.Idle < 15) continue;
                 p.Idle = 0;
                 var top = p.Find("dialog");
+                if (rng.Next(12) == 0) { typeof(MatchScreen).GetMethod("SendPhrase", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(p.Screen, new object[] { rng.Next(QuickChat.Count) }); continue; }
                 var pool = World.Active(new[] { top ?? p.Find("panel") }).Where(t => t.gameObject.GetComponent<Button>() != null && t.gameObject.name != "tile").ToList();
                 if (top == null && rng.Next(6) > 0) pool = pool.Take(pool.Count - 3).ToList();
                 if (pool.Count > 0) pool[rng.Next(pool.Count)].gameObject.GetComponent<Button>().onClick.go();
@@ -124,6 +130,6 @@ static class OnlineRun
         var ends = here.Select(p => p.Game.Fingerprint() + "/" + p.Game.Winner.SeatIndex + "/" + string.Join(",", p.Game.Players.Select(q => q.NetWorth()))).Distinct().ToList();
         if (ends.Count != 1) throw new Exception("The phones disagree: " + string.Join(" | ", ends));
         foreach (var p in phones) p.Root?.gameObject.SetActive(p == here.Last()); shot("26-online-winner");
-        Console.WriteLine($"ok online {story} {dropped}: {count} phones, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
+        Console.WriteLine($"ok online {story} {dropped}: {count} phones, phrase in {string.Join("+", saidWhere)}, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
     }
 }

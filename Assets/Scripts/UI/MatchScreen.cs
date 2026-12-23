@@ -32,7 +32,11 @@ namespace BankAlHazz.UI
         private BoardView boardView;
         private SceneView room;
         private Dialogs dialogs;
-        private RectTransform panel, feed, sheet, notice, powers;
+        private RectTransform panel, feed, sheet, notice, powers, bubbles, phrases;
+        private CanvasGroup chatButton;
+        private readonly Dictionary<Player, LiveFace> faces = new Dictionary<Player, LiveFace>();
+        private readonly Dictionary<Player, GameObject> grilles = new Dictionary<Player, GameObject>();
+        private readonly HashSet<Player> jailed = new HashSet<Player>(); // as shown, which can be a moment behind the rules
         private CanvasGroup boardGroup, roomGroup;
         private Text timer;
         private GameObject mutedMark, noMusicMark;
@@ -98,6 +102,7 @@ namespace BankAlHazz.UI
                 p.TokenId = Account.Vehicle(seat.Vehicle);
                 p.IsAI = seat.IsAI;
                 p.AvatarId = Array.IndexOf(MenuScreen.Avatars, seat.Avatar) >= 0 ? seat.Avatar : MenuScreen.Avatars[0];
+                p.Outfit = Wardrobe.Clean(seat.Outfit);
                 p.DisplayName = i == Link.MySeat ? Localization.Get("you")
                     : seat.IsAI ? Localization.Get("computer") + (computers > 1 ? " " + ++computer : "")
                     : seat.Name != "" ? seat.Name : Localization.Get("player") + " " + (i + 1);
@@ -124,6 +129,7 @@ namespace BankAlHazz.UI
             boardGroup = boardNode.gameObject.AddComponent<CanvasGroup>();
             boardView = boardNode.gameObject.AddComponent<BoardView>();
             boardView.Build(board, seats, Link.Plan.Theme);
+            room.Felt = (p, mood, seconds) => faces[p].Feel(mood, seconds);
             boardView.OnTile = sq => { if (sq.Property != null && !dialogs.IsOpen) OpenCity(sq.Property); };
             room.RefreshTable(boardView.ShownAt);
             Show(false);
@@ -133,6 +139,8 @@ namespace BankAlHazz.UI
             BuildHud();
             panel = Ui.Fill(transform, "panel");
             powers = Ui.Fill(transform, "powers");
+            bubbles = Ui.Fill(transform, "bubbles");
+            phrases = Ui.Fill(transform, "phrases");
             sheet = Ui.Fill(transform, "sheet");
             dialogs = Ui.Fill(transform, "dialogs").gameObject.AddComponent<Dialogs>();
             notice = Ui.Node(transform, "notice", 0, -60, 980, 84, .5f, 1);
@@ -156,6 +164,8 @@ namespace BankAlHazz.UI
             Ui.Img(transform, "ui_pill", Edge + 104, -Edge - 142, 208, 68, UITheme.Primary700, 0, 1);
             timer = Ui.Txt(transform, "", Edge + 104, -Edge - 140, 190, 68, 36, Color.white, TextAnchor.MiddleCenter, true, 0, 1);
 
+            chatButton = Ui.IconBtn(transform, "icon_chat", Edge + 264, -Edge - 156, 96, OpenPhrases, 0, 1).gameObject.AddComponent<CanvasGroup>();
+
             // The players stand under each other in the corner across from the banker.
             // Face on the leading side, name over balance beside it, cities at the end.
             int d = Ui.Dir;
@@ -166,7 +176,8 @@ namespace BankAlHazz.UI
                 frames[p] = Ui.Img(card, "ui_card", 0, 0, CardWidth, CardHeight, UITheme.Line);
                 Ui.Clickable(Ui.Img(card, "ui_card", 0, 0, CardWidth - 10, CardHeight - 10, UITheme.Surface), () => dialogs.ShowScores(seats, game.CurrentPlayer), false);
                 Ui.Img(card, "ui_circle", 119 * d, 0, 92, 92, UITheme.Players[p.SeatIndex]);
-                LiveFace.Make(card, p.AvatarId, 119 * d, 0, 82);
+                faces[p] = LiveFace.Make(card, p.AvatarId, 119 * d, 0, 82, p.Outfit).GetComponent<LiveFace>();
+                grilles[p] = Ui.Img(card, "jail_bars", 119 * d, 0, 86, 94).gameObject;
                 Ui.Txt(card, p.DisplayName, -45 * d, 26, 210, 40, 25, UITheme.InkMuted, Lead, true);
                 Ui.Img(card, "icon_coin", 42 * d, -19, 38, 38);
                 cashTexts[p] = Ui.Txt(card, "", -48 * d, -18, 134, 52, 38, UITheme.Primary600, Lead, true);
@@ -183,7 +194,11 @@ namespace BankAlHazz.UI
             {
                 Ui.Set(cashTexts[p], p.IsBankrupt ? "-" : Localization.Number(shownCash[p]));
                 Ui.Set(cityTexts[p], p.IsBankrupt ? "-" : p.Properties.Count.ToString());
-                cityIcons[p].GetComponent<Image>().sprite = Ui.Art(p.InJail ? "icon_jail" : "icon_house");
+                cityIcons[p].GetComponent<Image>().sprite = Ui.Art(jailed.Contains(p) ? "icon_jail" : "icon_house");
+                bool inside = jailed.Contains(p);
+                grilles[p].SetActive(inside);
+                faces[p].Rest = inside || p.IsBankrupt ? Mood.Sad : Mood.None;
+                room.Jail(p, inside);
                 // helper cards that were played and still wait for their moment
                 Ui.Clear(effects[p]);
                 float ex = 0;
@@ -201,15 +216,23 @@ namespace BankAlHazz.UI
         private void Sync()
         {
             foreach (var p in seats) shownCash[p] = p.Cash;
+            ShowJail();
             RefreshHud();
             boardView.RefreshBuildings();
             room.RefreshTable(boardView.ShownAt);
+        }
+
+        private void ShowJail()
+        {
+            jailed.Clear();
+            foreach (var p in seats) if (p.InJail && !p.IsBankrupt) jailed.Add(p);
         }
 
         private void Update()
         {
             if (timer == null) return;
             Slide();
+            Listen();
             int s = Mathf.CeilToInt(game.MatchTimeRemaining);
             string text = game.TimeExpired ? Localization.Get("last_round") : s / 60 + ":" + (s % 60).ToString("00");
             if (choiceOpen && !game.TimeExpired && game.TurnTimeRemaining < 15) text = Mathf.Max(0, Mathf.CeilToInt(game.TurnTimeRemaining)).ToString();
@@ -302,13 +325,93 @@ namespace BankAlHazz.UI
         private static void Face(Transform parent, Player p, float x, float y, float size)
         {
             Ui.Img(parent, "ui_circle", x, y, size, size, UITheme.Players[p.SeatIndex]);
-            Ui.Img(parent, "face_" + p.AvatarId, x, y, size - 6, size - 6);
+            LiveFace.Make(parent, p.AvatarId, x, y, size - 6, p.Outfit);
         }
 
         private static void Amount(Transform parent, NewsItem item, float x, float y, float w, float h)
         {
             Ui.Img(parent, "ui_pill", x, y, w, h, item.Colour);
             Ui.Txt(parent, item.Amount, x, y + 1, w - 10, h, h * .56f, Color.white, TextAnchor.MiddleCenter, true);
+        }
+
+        // ---- ready phrases ---------------------------------------------------------------
+
+        private const float ChatEvery = 2.5f; // seconds between two phrases of one player
+        private float chatWait, bubbleLeft, answerIn;
+        private int answer;
+        private Player answering;
+        private RectTransform bubble;
+
+        private void OpenPhrases()
+        {
+            if (chatWait > 0) return;
+            Ui.Clear(phrases);
+            var back = Ui.Paint(Ui.Bleed(phrases, "shade"), "ui_glow", new Color(.05f, .09f, .2f, .45f));
+            back.sprite = null;
+            Ui.Clickable(back, ClosePhrases, false);
+            var box = Ui.Node(phrases, "phrase-box", 0, 0, 1200, 640);
+            Ui.Card(box, 0, 0, 1200, 640);
+            Ui.Txt(box, Localization.Get("chat"), 0, 256, 700, 70, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(box, Localization.Get("close"), -460 * Ui.Dir, 256, 220, 80, UITheme.SurfaceAlt, ClosePhrases, null, .5f, .5f, UITheme.Primary700);
+            for (int i = 0; i < QuickChat.Count; i++)
+            {
+                int phrase = i;
+                var b = Ui.Btn(box, Localization.Get("chat_" + i), (384 - i % 3 * 384) * Ui.Dir, 140 - i / 3 * 122, 366, 104, UITheme.Primary600, () => SendPhrase(phrase));
+                b.gameObject.name = "phrase";
+            }
+        }
+
+        private void ClosePhrases() => Ui.Clear(phrases);
+
+        private void SendPhrase(int phrase)
+        {
+            ClosePhrases();
+            if (chatWait > 0) return;
+            chatWait = ChatEvery;
+            Link.Say(phrase);
+            ShowPhrase(me, phrase);
+            if (Link.Online) return;
+            // somebody at the table answers
+            var others = seats.Where(p => p.IsAI && !p.IsBankrupt).ToList();
+            if (others.Count == 0) return;
+            answering = others[UnityEngine.Random.Range(0, others.Count)];
+            answer = QuickChat.Answer(phrase);
+            answerIn = 1.9f;
+        }
+
+        /// <summary>A phrase shows over the player at the table, or beside their card while the board is up.</summary>
+        private void ShowPhrase(Player p, int phrase)
+        {
+            if (Ui.Fast) return;
+            string line = Localization.Get("chat_" + phrase);
+            Sfx.Play("card", .6f, 1.3f);
+            room.Feel(p, QuickChat.MoodOf(phrase), 3.4f);
+            if (!onBoard) { room.Chat(p, line); return; }
+            Ui.Clear(bubbles);
+            float w = Mathf.Clamp(110 + line.Length * 17, 220, 460);
+            bubble = Ui.Node(bubbles, "bubble", -Edge - CardWidth - 22 - w / 2, -Edge - CardHeight / 2 - p.SeatIndex * (CardHeight + 10), w, 84, 1, 1);
+            var tip = Ui.Img(bubble, "ui_tile", w / 2 - 4, 0, 28, 28, UITheme.Players[p.SeatIndex]);
+            tip.transform.localRotation = Quaternion.Euler(0, 0, 45);
+            Ui.Img(bubble, "ui_pill", 0, 0, w, 84, UITheme.Players[p.SeatIndex]);
+            Ui.Img(bubble, "ui_pill", 0, 0, w - 10, 74, UITheme.Surface);
+            Ui.Txt(bubble, line, 0, 1, w - 40, 74, 34, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+            bubbleLeft = 3.4f;
+        }
+
+        private void Listen()
+        {
+            int seat, phrase;
+            while (Link.TryHear(out seat, out phrase)) if (seat < seats.Count) ShowPhrase(seats[seat], phrase);
+            chatWait -= Time.deltaTime;
+            chatButton.alpha = chatWait > 0 ? .5f : 1;
+            if (answering != null && (answerIn -= Time.deltaTime) <= 0)
+            {
+                if (!answering.IsBankrupt) ShowPhrase(answering, answer);
+                answering = null;
+            }
+            if (bubble == null || (bubbleLeft -= Time.deltaTime) > 0) return;
+            Ui.Clear(bubbles);
+            bubble = null;
         }
 
         // ---- the sheet with everything that happened ------------------------------------
@@ -566,7 +669,7 @@ namespace BankAlHazz.UI
             News("used_card", p, PowerCardView.NameOf(card));
             yield return ShowPower(p, card);
             game.PlayCard(card, steps);
-            if (card == PowerCards.JailKey) { News("left_jail", p); Sfx.Play("key"); }
+            if (card == PowerCards.JailKey) { News("left_jail", p); Sfx.Play("key"); ShowJail(); room.Feel(p, Mood.Joy, 2.8f); }
             RefreshHud();
         }
 
@@ -578,7 +681,7 @@ namespace BankAlHazz.UI
             var light = Ui.Img(powers, "ui_glow", 0, 0, 1100, 1100, new Color(1f, .9f, .55f, 0));
             var view = PowerCardView.Make(powers, card, 0, 10, 400);
             Ui.Img(view, "ui_circle", 160 * Ui.Dir, 195, 116, 116, UITheme.Players[p.SeatIndex]);
-            Ui.Img(view, "face_" + p.AvatarId, 160 * Ui.Dir, 195, 104, 104);
+            LiveFace.Make(view, p.AvatarId, 160 * Ui.Dir, 195, 104, p.Outfit);
             yield return Ui.Tween(.36f, Ui.OutBack, k =>
             {
                 view.localScale = new Vector3(Mathf.Max(.02f, k), Mathf.Max(.02f, k), 1);
@@ -754,11 +857,11 @@ namespace BankAlHazz.UI
                 yield return GoTo(false);
                 yield return room.LookAtBank();
                 room.BankerSays("bank_sold");
-                yield return room.Pay(p, null);
+                yield return room.Pay(p, null, price, true);
                 Sync();
                 yield return Ui.Wait(.6f);
                 yield return room.Wide();
-                room.Happy(p, "say_bought");
+                room.Happy(p, "say_bought", Mood.Proud);
                 yield return Ui.Wait(.8f);
             }
             else yield return RunAuction(city);
@@ -796,6 +899,7 @@ namespace BankAlHazz.UI
             yield return Ui.Wait(.9f);
             dialogs.Close();
             Sfx.Play("gavel");
+            if (city.Owner != null) room.Feel(city.Owner, Mood.Proud, 3);
             if (city.Owner != null) News("auction_won", city.Owner, NameOf(city), -auction.CurrentBid);
             else News("auction_none", null, NameOf(city));
             Sync();
@@ -849,7 +953,7 @@ namespace BankAlHazz.UI
                         else if (e.Other == me) News("paid_me", e.Player, null, e.Amount);
                         else News("paid_to", e.Player, e.Other == null ? Localization.Get("no_owner") : e.Other.DisplayName, -e.Amount);
                         yield return GoTo(false);
-                        yield return room.Pay(e.Player, e.Other);
+                        yield return room.Pay(e.Player, e.Other, e.Amount);
                         RefreshHud();
                         yield return Ui.Wait(.35f);
                         break;
@@ -857,16 +961,18 @@ namespace BankAlHazz.UI
                         News("jailed", e.Player);
                         yield return GoTo(true);
                         yield return boardView.Jump(e.Player, e.To);
+                        jailed.Add(e.Player);
                         RefreshHud();
                         yield return Ui.Wait(.4f);
                         yield return GoTo(false);
                         room.Unhappy(e.Player, "say_jailed");
+                        room.Gloat(e.Player);
                         yield return Ui.Wait(1f);
                         break;
                     case GameEventKind.MissedTurn:
                         yield return GoTo(false);
                         News("missed", e.Player);
-                        room.Unhappy(e.Player, "say_missed");
+                        room.Unhappy(e.Player, "say_missed", Mood.Angry);
                         yield return Ui.Wait(1.3f);
                         RefreshHud();
                         break;

@@ -232,7 +232,7 @@ namespace UnityEngine.UI
         public int currentVertCount => verts.Count; public void PopulateUIVertex(ref UIVertex v, int i) => v.position = verts[i].p; public void SetUIVertex(UIVertex v, int i) => verts[i] = (v.position, verts[i].a, verts[i].uv);
         public void Clear() { verts.Clear(); tris.Clear(); } public void AddVert(Vector3 p, Color c, Vector2 uv) => verts.Add((p, c.a, uv)); public void AddVert(UIVertex v) => verts.Add((v.position, 1, default)); public void AddTriangle(int a, int b, int c) { tris.Add(a); tris.Add(b); tris.Add(c); }
     }
-    public class MaskableGraphic : Graphic { public virtual Texture mainTexture => null; public void SetVerticesDirty() { } protected virtual void OnPopulateMesh(VertexHelper vh) { } }
+    public class MaskableGraphic : Graphic { public virtual Texture mainTexture => null; public void SetVerticesDirty() { } public void SetMaterialDirty() { } protected virtual void OnPopulateMesh(VertexHelper vh) { } }
     public class Image : Graphic { public enum Type { Simple, Sliced } public Sprite sprite; public Type type; public float pixelsPerUnitMultiplier = 1; public bool preserveAspect; }
     public class Text : Graphic
     {

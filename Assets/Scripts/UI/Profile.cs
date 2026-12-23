@@ -20,7 +20,22 @@ namespace BankAlHazz.UI
         public static int Today => (int)(DateTime.Now.Date - new DateTime(2026, 1, 1)).TotalDays + 1;
 
         /// <summary>The seat this player takes in a match.</summary>
-        public static SeatPlan Seat(string name, string avatar) => new SeatPlan { Name = name, Avatar = avatar, Vehicle = Mine.Ride, Cards = Mine.Packed, Theme = Mine.Look };
+        public static SeatPlan Seat(string name, string avatar) => new SeatPlan { Name = name, Avatar = avatar, Vehicle = Mine.Ride, Cards = Mine.Packed, Theme = Mine.Look, Outfit = Outfit(avatar) };
+
+        // ---- the character ---------------------------------------------------------------
+
+        private const string AvatarKey = "avatar", OutfitKey = "outfit_";
+
+        /// <summary>The chosen character's place in MenuScreen.Avatars.</summary>
+        public static int Avatar
+        {
+            get { return Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, 0), 0, 3); }
+            set { PlayerPrefs.SetInt(AvatarKey, value); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>How this player dressed a character. Each character keeps its own.</summary>
+        public static string Outfit(string avatar) => Wardrobe.Clean(PlayerPrefs.GetString(OutfitKey + avatar, ""));
+        public static void Dress(string avatar, string outfit) { PlayerPrefs.SetString(OutfitKey + avatar, outfit); PlayerPrefs.Save(); }
 
         public static void Enter(IMatchLink link)
         {

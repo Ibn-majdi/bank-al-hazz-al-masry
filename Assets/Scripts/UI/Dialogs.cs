@@ -185,7 +185,7 @@ namespace BankAlHazz.UI
             var side = d > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
             Ui.Img(body, "ui_card", 0, y, 890, 168, current ? UITheme.Gold200 : UITheme.SurfaceAlt);
             Ui.Img(body, "ui_circle", 355 * d, y, 144, 144, UITheme.Players[p.SeatIndex]);
-            Ui.Img(body, "face_" + p.AvatarId, 355 * d, y, 128, 128);
+            LiveFace.Make(body, p.AvatarId, 355 * d, y, 128, p.Outfit);
             Ui.Txt(body, p.DisplayName, 110 * d, y + 34, 300, 60, UITheme.H3, UITheme.Ink, side, true);
             string state = p.IsBankrupt ? Localization.Get("bankrupt") : Localization.Get("cities") + ": " + p.Properties.Count + (p.InJail ? " - " + Localization.Get("in_jail") : "");
             Ui.Txt(body, state, 110 * d, y - 32, 300, 50, UITheme.Body, UITheme.InkMuted, side);

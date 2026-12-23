@@ -26,7 +26,8 @@ namespace BankAlHazz.UI
 
             // One half: the logo in the sky and the characters under it.
             Ui.Logo(transform, side, size.height / 2 + 200, 610, true, .5f, 0);
-            Characters(Ui.Group(transform, "characters", side, 0, .93f, .5f, 0), 195, setup.Avatar, i => { setup.Avatar = i; Build(); });
+            Characters(Ui.Group(transform, "characters", side, 0, .93f, .5f, 0), 195, setup.Avatar, i => { setup.Avatar = Profile.Avatar = i; Build(); });
+            Ui.Btn(transform, Localization.Get("wardrobe"), side, 412, 400, 80, UITheme.Success, () => App.Instance.ShowWardrobe(), null, .5f, 0);
 
             // What the player drives and the table they play on; both are changed in the store.
             Thing("your_vehicle", "pawn_" + Profile.Mine.Ride, 118, side + 384 * Ui.Dir, StoreShelf.Vehicles);
@@ -90,7 +91,7 @@ namespace BankAlHazz.UI
                 Ui.Img(parent, "ui_card", x, bottom, 232, 268, on ? UITheme.Gold500 : UITheme.Line);
                 Ui.Clickable(Ui.Img(parent, "ui_card", x, bottom, 218, 254, on ? UITheme.Gold200 : UITheme.Primary50), () => choose(index), false);
                 var holder = Ui.Node(parent, "character", x, bottom - 127, 0, 0);
-                var figure = LiveFigure.Bust(holder, Avatars[i], 0, 0, on ? 330 : 262);
+                var figure = LiveFigure.Bust(holder, Avatars[i], 0, 0, on ? 330 : 262, 560, Profile.Outfit(Avatars[i]));
                 if (on) figure.Cheer();
             }
         }

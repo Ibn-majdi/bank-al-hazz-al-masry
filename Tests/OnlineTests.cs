@@ -57,6 +57,68 @@ namespace BankAlHazz.Tests
         }
 
         [Fact]
+        public void A_phrase_is_heard_once_by_the_others_and_never_by_the_speaker()
+        {
+            var (host, guest) = Match();
+            guest.Say(4);
+            Run(5);
+            Assert.True(host.TryHear(out int seat, out int phrase));
+            Assert.Equal((1, 4), (seat, phrase));
+            Assert.False(host.TryHear(out _, out _));
+            Assert.False(guest.TryHear(out _, out _));
+            guest.Say(4); // the same again is a new phrase
+            Run(5);
+            Assert.True(host.TryHear(out _, out _));
+        }
+
+        [Fact]
+        public void After_coming_back_old_phrases_are_silent_and_new_ones_are_heard()
+        {
+            var (host, guest) = Match();
+            host.Say(2); guest.Say(3);
+            Run(5);
+            Assert.True(host.TryHear(out _, out _));
+            rooms.Remove(guest);
+            RoomSession again = null;
+            RoomSession.Return(cloud.Connect("g"), host.LobbyId, (r, e) => again = r);
+            Run(1);
+            rooms.Add(again);
+            again.OpenMatch();
+            Run(5);
+            Assert.False(again.TryHear(out _, out _));
+            again.Say(3); // first of this session, though the room already knows one
+            Run(5);
+            Assert.True(host.TryHear(out _, out int phrase));
+            Assert.Equal(3, phrase);
+        }
+
+        [Fact]
+        public void Only_known_phrases_and_outfits_come_through()
+        {
+            foreach (string bad in new[] { null, "", "4", "1:99", "1:-1", "x:1", "1:2:3" }) Assert.False(QuickChat.Decode(bad, out _, out _));
+            for (int i = 0; i < QuickChat.Count; i++)
+            {
+                Assert.True(QuickChat.Valid(QuickChat.Answer(i)));
+                Assert.NotEqual("chat_" + i, Localization.Get("chat_" + i));
+            }
+            foreach (string bad in new[] { null, "", "9000", "0004", "00000", "ab12", "-100" }) Assert.Equal(Wardrobe.Plain, Wardrobe.Clean(bad));
+            Assert.Equal("0803", Wardrobe.With(Wardrobe.With("0000", Wardrobe.Bottom, 8), Wardrobe.Glasses, 3));
+        }
+
+        [Fact]
+        public void Everybody_sees_the_outfit_of_a_player()
+        {
+            var host = Create(cloud.Connect("h"));
+            RoomSession.Join(cloud.Connect("g"), host.Code, new SeatPlan { Name = "a", Avatar = "a", Outfit = "1283" }, (r, e) => rooms.Add(r));
+            Run(4);
+            host.StartMatch(Avatars);
+            host.OpenMatch();
+            Assert.Equal("1283", host.Plan.Seats[1].Outfit);
+            Assert.Equal(Wardrobe.Plain, host.Plan.Seats[0].Outfit);
+            Assert.Equal("1283", MatchPlan.Decode(host.Plan.Encode()).Seats[1].Outfit);
+        }
+
+        [Fact]
         public void A_guest_joins_with_the_code_in_small_letters()
         {
             var host = Create(cloud.Connect("h"));

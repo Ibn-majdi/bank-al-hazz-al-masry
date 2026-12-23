@@ -39,6 +39,7 @@ namespace BankAlHazz.UI
         private void Awake()
         {
             Instance = this;
+            Setup.Avatar = Profile.Avatar;
             DontDestroyOnLoad(gameObject);
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -87,6 +88,9 @@ namespace BankAlHazz.UI
 
         public void ShowMenu() { Open<MenuScreen>("Menu"); Sfx.Music("music_menu"); }
         public void ShowOnline() { Open<OnlineScreen>("Online"); Sfx.Music("music_menu"); }
+
+        /// <summary>Dress the chosen character.</summary>
+        public void ShowWardrobe() => Open<WardrobeScreen>("Wardrobe");
 
         /// <summary>The store, and back to the screen it was opened from.</summary>
         public void ShowStore(StoreShelf shelf)
