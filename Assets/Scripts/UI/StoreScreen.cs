@@ -51,7 +51,7 @@ namespace BankAlHazz.UI
             }, "icon_gift", .5f, .5f, gift ? UITheme.Primary900 : UITheme.Primary200);
 
             // the shelves
-            var shelves = new[] { StoreShelf.Cards, StoreShelf.Vehicles, StoreShelf.Tables, StoreShelf.Tickets };
+            var shelves = new[] { StoreShelf.Cards, StoreShelf.Vehicles, StoreShelf.Themes, StoreShelf.Tickets };
             for (int i = 0; i < 4; i++)
             {
                 var shelf = shelves[i];
@@ -80,7 +80,7 @@ namespace BankAlHazz.UI
             const float top = 280, h = 716;
             var me = Profile.Mine;
             bool card = item.Shelf == StoreShelf.Cards, ticket = item.Shelf == StoreShelf.Tickets, owned = me.Owns(item.Id);
-            bool used = me.Ride == item.Id || me.Table == item.Id;
+            bool used = me.Ride == item.Id || me.Look == item.Id;
             var cell = Ui.Node(stage, "item", x, top - h / 2, w, h);
             Ui.Card(cell, 0, 0, w, h, used ? UITheme.Gold500 : UITheme.Surface);
             if (used) Ui.Img(cell, "ui_card", 0, 0, w - 12, h - 12, UITheme.Surface);
@@ -92,18 +92,24 @@ namespace BankAlHazz.UI
             }
             else
             {
-                Ui.Img(cell, "ui_card", 0, 168, w - 34, 330, item.Shelf == StoreShelf.Tables ? UITheme.Gold200 : UITheme.Primary50);
+                Ui.Img(cell, "ui_card", 0, 168, w - 34, 330, item.Shelf == StoreShelf.Themes ? UITheme.Board(item.Id) : UITheme.Primary50);
                 Ui.Img(cell, "ui_glow", 0, 168, w - 40, 320, new Color(1, 1, 1, .9f));
                 if (ticket)
                 {
                     int pile = item.Amount == 1 ? 1 : item.Amount == 5 ? 3 : 5;
                     for (int i = 0; i < pile; i++) Ui.Img(cell, "icon_ticket", (i - (pile - 1) / 2f) * 46, 158 + (i % 2) * 34, 190, 190);
                 }
-                else Ui.Img(cell, (item.Shelf == StoreShelf.Vehicles ? "pawn_" : "table_") + item.Id, 0, 168, w - 50, 280);
-                Ui.Txt(cell, name, 0, -40, w - 24, 60, 36, UITheme.Primary900, TextAnchor.MiddleCenter, true);
-                if (item.Shelf == StoreShelf.Vehicles) about = Localization.Get("item_" + item.Id + "_about");
+                else if (item.Shelf == StoreShelf.Vehicles) Ui.Img(cell, "pawn_" + item.Id, 0, 168, w - 50, 280);
+                else
+                {
+                    Ui.Img(cell, "theme_" + item.Id, 0, 168, 312, 312);
+                    if (item.Id == Account.CommonTheme) Ui.Logo(cell, 0, 176, 250, false);
+                    Ui.Img(cell, "table_" + item.Id, 0, 26, 270, 124);
+                }
+                Ui.Txt(cell, name, 0, item.Shelf == StoreShelf.Themes ? -78 : -40, w - 24, 60, 36, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+                if (!ticket) about = Localization.Get("item_" + item.Id + "_about");
             }
-            if (about != null) Ui.Txt(cell, about, 0, card ? -56 : -120, w - 28, 110, 26, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            if (about != null) Ui.Txt(cell, about, 0, card ? -56 : item.Shelf == StoreShelf.Themes ? -158 : -120, w - 28, 110, 26, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
 
             // the lower button buys; owned things are chosen with it
             float bw = Mathf.Min(300, w - 26);

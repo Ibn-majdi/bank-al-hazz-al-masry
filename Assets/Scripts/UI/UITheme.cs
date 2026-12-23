@@ -16,6 +16,16 @@ namespace BankAlHazz.UI
 
         public const float H1 = 64, H2 = 48, H3 = 36, Body = 30, Caption = 24;
 
+        /// <summary>The frame of the board in each city theme.</summary>
+        public static Color Board(string theme) =>
+            theme == "alexandria" ? Hex(0x1787C4) : theme == "cairo" ? Hex(0x2C2F7C) : theme == "aswan" ? Hex(0xD9682E) : Primary600;
+
+        public static Color BoardSide(string theme)
+        {
+            Color c = Board(theme);
+            return theme == Account.CommonTheme ? Primary900 : new Color(c.r * .6f, c.g * .6f, c.b * .6f);
+        }
+
         /// <summary>Geographic board colours; the enum names are only the classic price tiers.</summary>
         public static Color Group(PropertyGroup g)
         {

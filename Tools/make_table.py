@@ -1,4 +1,4 @@
-"""Table tops for the store: table_<name>.png, drawn over the approved room picture.
+"""Table tops of the city themes: table_<name>.png, drawn over the approved room picture.
 
     python3 Tools/make_table.py
 
@@ -102,7 +102,7 @@ def band(centre, n):
     return (a - np.floor(a) - .5) / n, gap - centre, np.floor(a)
 
 
-def indigo():
+def general():
     c = flat * (30, 62, 158)
     c = line(c, .018, .006, GOLD); c = line(c, .099, .004, GOLD)
     x, y, k = band(.058, 17)
@@ -137,18 +137,38 @@ def khayameya():
     return c, (150, 34, 42), .8
 
 
-def arabesque():
-    c = flat * (92, 48, 26) * (1 + (np.clip(fine, .8, 1.2) - 1) * 1.4)[..., None]
-    pearl = np.stack([226 + 14 * np.sin(U * 90 + V * 40), 232 + 10 * np.sin(U * 60 - V * 80 + 2), 228 + 16 * np.sin(V * 100 + 4)], -1)
-    def inlay(c, d): return np.where(edge(d - .0012)[..., None] > .5, mix(c, (40, 20, 12), edge(d - .0012)), c) * (1 - edge(d)[..., None]) + pearl * edge(d)[..., None]
-    x, y, k = band(.058, 15)
-    s = star(x, y, .021); c = inlay(c, np.maximum(s, -(s + .005)))
-    c = inlay(c, star(x, y, .0095))
-    e = np.abs(x) - .5 / 15
-    c = inlay(c, np.abs(e) + np.abs(y) * .62 - .0095)
-    for at in (.017, .1): c = inlay(c, np.abs(rounded(U, V, .085 - at * .7, at)) - .0022)
-    b = along * 60; bx = (b - np.floor(b) - .5) / 60
-    return inlay(c, np.abs(bx) + np.abs(gap - .0265) - .0042), (74, 38, 22), .4
+def alexandria():
+    """White marble with rows of waves that roll along the edge."""
+    c, _, _ = marble()
+    c = mix(c, (244, 243, 240), edge(np.abs(gap - .06) - .045))
+    n = 22
+    for row, (at, colour) in enumerate(((.03, (120, 206, 236)), (.05, (52, 160, 212)), (.07, (24, 112, 184)))):
+        a = along * n + .5 * (row % 2); x = (a - np.floor(a) - .5) / n
+        r = np.hypot(x, gap - at - .012) # scales, one row over the other
+        inside = edge(r - .027) * edge(gap - at - .024) * edge(at - .012 - gap)
+        c = mix(c, colour, inside); c = mix(c, (255, 255, 255), inside * edge(np.abs(r - .024) - .0014)); c = mix(c, (255, 255, 255), inside * edge(np.abs(r - .014) - .001))
+    c = line(c, .014, .005, GOLD); c = line(c, .101, .006, (24, 112, 184))
+    return c, (52, 140, 190), .35
+
+
+def cairo():
+    """Appliqué of the tentmakers' street."""
+    return khayameya()
+
+
+def aswan():
+    """Triangles and dots of the painted Nubian houses."""
+    c = flat * (236, 122, 58); n = 26
+    c = mix(c, (250, 240, 220), edge(np.abs(gap - .06) - .038))
+    a = along * n; x = np.abs(a - np.floor(a) - .5) * 2
+    up = np.clip((gap - .024) / .034, 0, 1); k = np.floor(a) % 2 == 0
+    c = mix(c, np.where(k[..., None], (30, 150, 176), (250, 196, 60)), edge((up - x) * .034) * edge(np.abs(gap - .041) - .017))
+    down = np.clip((.096 - gap) / .034, 0, 1); a2 = a + .5; x2 = np.abs(a2 - np.floor(a2) - .5) * 2; k2 = np.floor(a2) % 2 == 0
+    c = mix(c, np.where(k2[..., None], (222, 70, 56), (40, 120, 110)), edge((down - x2) * .034) * edge(np.abs(gap - .079) - .017))
+    c = mix(c, (110, 48, 30), edge(np.abs(gap - .06) - .002))
+    b = along * 52; c = mix(c, (255, 246, 224), edge(np.hypot((b - np.floor(b) - .5) / 52, gap - .0115) - .0044))
+    c = line(c, .1, .005, (110, 48, 30))
+    return c, (176, 78, 38), .45
 
 
 def save(name, surface, rim, cloth):
@@ -171,19 +191,8 @@ def write(name, colour, a):
     Image.fromarray(np.clip(small, 0, 255).round().astype('uint8')).save(ART + f'table_{name}.png', optimize=True)
 
 
-for make in (indigo, marble, khayameya, arabesque):
+for make in (general, alexandria, cairo, aswan):
     save(make.__name__, *make())
-
-# The approved wood, with the flat squares painted on it replaced by more wood: the
-# real board lies there now.
-rng = np.random.default_rng(2)
-grain = ndi.gaussian_filter1d(rng.standard_normal((900, 900)), 40, axis=1); grain = ndi.gaussian_filter1d(grain, 1.6, axis=0); grain /= grain.std()
-bare_colour = np.array([(room[..., c] * bare).sum() / bare.sum() for c in range(3)])
-across, down = np.where(np.minimum(U, 1 - U) < np.minimum(V, 1 - V), U, V), along
-streak = ndi.map_coordinates(grain, [np.clip(across, 0, 1) * 899, np.clip(down, 0, 1) * 899], order=1)
-more = flat * bare_colour * (light * (1 + .035 * streak))[..., None]
-under = np.clip((gap - .05) / .012, 0, 1)[..., None]
-write('wood', wood * (1 - under) + more * under, np.clip(top + side, 0, 1))
 
 if __name__ == '__main__':
     for name, p in (('ring left', (475, 600)), ('ring top', (873, 481)), ('ring right', (1242, 617)), ('ring bottom', (827, 797))):

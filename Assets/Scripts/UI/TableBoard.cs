@@ -42,23 +42,23 @@ namespace BankAlHazz.UI
             return new Vector2((a * x + b * y + Near.x) / w, (d * x + e * y + Near.y) / w);
         }
 
-        public static TableBoard Make(Transform room, Board board, string look)
+        public static TableBoard Make(Transform room, Board board, string theme)
         {
             var root = Ui.Node(room, "table", 0, 0, 0, 0);
             var t = root.gameObject.AddComponent<TableBoard>();
             t.board = board;
             Vector2 c = Place(1075, 845);
-            Ui.Img(root, "table_" + look, c.x, c.y, 1220, 560);
+            Ui.Img(root, "table_" + theme, c.x, c.y, 1220, 560);
             // a slab with a shadow under it
             var slab = Ui.Node(root, "slab", 0, 0, 0, 0);
             Ui.Img(slab, "ui_card", 0, 0, 2 * Half + 26, 2 * Half + 26, new Color(0, 0, .05f, .3f));
             Bend(slab, slab, new Vector2(3, -17));
             var edge = Ui.Node(root, "edge", 0, 0, 0, 0);
-            Ui.Img(edge, "ui_card", 0, 0, 2 * Half, 2 * Half, UITheme.Primary900);
+            Ui.Img(edge, "ui_card", 0, 0, 2 * Half, 2 * Half, UITheme.BoardSide(theme));
             Bend(edge, edge, new Vector2(0, -11));
             var face = Ui.Node(root, "face", 0, 0, 0, 0);
             t.view = face.gameObject.AddComponent<BoardView>();
-            t.view.BuildFlat(board);
+            t.view.BuildFlat(board, theme);
             Bend(face, face, Vector2.zero);
             t.flags = Ui.Node(root, "flags", 0, 0, 0, 0);
             t.pieces = Ui.Node(root, "pieces", 0, 0, 0, 0);

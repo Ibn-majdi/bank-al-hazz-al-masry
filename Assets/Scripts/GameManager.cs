@@ -149,7 +149,7 @@ namespace BankAlHazz
 
             foreach (var p in Players)
             {
-                p.Cash = StartingCashForBoard();
+                p.Cash = GameConfig.StartingCash; // the same on every board size
                 p.Position = 0;
             }
 
@@ -168,17 +168,6 @@ namespace BankAlHazz
                 case 45: return MatchRuleset.Standard45;
                 default: return MatchRuleset.Classic60;
             }
-        }
-
-        /// <summary>
-        /// Starting cash scales to ~26% of the board's total property value
-        /// (classic: 1500 / 5830). The 40-board keeps the classic 1500.
-        /// </summary>
-        public int StartingCashForBoard()
-        {
-            if (BoardSize == GameConfig.ClassicBoardSize) return GameConfig.StartingCash;
-            int total = board.TotalPropertyValue();
-            return Mathf.Max(500, Mathf.RoundToInt(total * 0.26f / 50f) * 50);
         }
 
         // ---- Turn loop ---------------------------------------------------

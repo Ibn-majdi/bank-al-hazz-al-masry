@@ -30,7 +30,12 @@ namespace BankAlHazz.UI
 
             // What the player drives and the table they play on; both are changed in the store.
             Thing("your_vehicle", "pawn_" + Profile.Mine.Ride, 118, side + 384 * Ui.Dir, StoreShelf.Vehicles);
-            Thing("your_table", "table_" + Profile.Mine.Table, 138, side - 384 * Ui.Dir, StoreShelf.Tables);
+            Thing("your_theme", "theme_" + Profile.Mine.Look, 104, side - 384 * Ui.Dir, StoreShelf.Themes);
+
+            // music on and off, apart from the other sounds
+            Ui.Clickable(Ui.Img(transform, "ui_circle", side + 395 * Ui.Dir, 984, 96, 96, UITheme.Surface, .5f, 0), () => { Sfx.NoMusic = !Sfx.NoMusic; Build(); });
+            Ui.Img(transform, "icon_music", side + 395 * Ui.Dir, 984, 62, 62, null, .5f, 0);
+            if (Sfx.NoMusic || Sfx.Muted) Ui.Img(transform, "ui_pill", side + 395 * Ui.Dir, 984, 90, 12, UITheme.Danger, .5f, 0).transform.localRotation = Quaternion.Euler(0, 0, 45);
 
             // The other half: the choices and the way into a match.
             panel = Ui.Group(transform, "choices", -side, size.height / 2 - 540, 1, .5f, 0);

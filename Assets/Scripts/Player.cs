@@ -76,7 +76,7 @@ namespace BankAlHazz
             {
                 worth += p.IsMortgaged ? p.Price / 2 : p.Price;
                 worth += p.Houses * p.HouseCost;
-                if (p.HasHotel) worth += p.HouseCost; // hotel price incl. houses turned in
+                if (p.HasHotel) worth += p.HotelCost;
             }
             return worth;
         }

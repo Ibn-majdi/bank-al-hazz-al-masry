@@ -176,14 +176,13 @@ namespace BankAlHazz.Tests
         }
 
         [Fact]
-        public void SmallerBoards_ScaleTheStartingCashDown()
+        public void SmallerBoards_StartWithTheSameCash()
         {
-            // §4.2: starting cash is ~26% of that board's total property value.
-            game.StartMatch(Seats(2), 60, 28);
-
-            Assert.True(game.Players[0].Cash < GameConfig.StartingCash,
-                "a 28-square board should start players with less than the 40-board's 1500");
-            Assert.True(game.Players[0].Cash >= 500);
+            foreach (int size in new[] { 28, 32, 40 })
+            {
+                game.StartMatch(Seats(2), 60, size);
+                Assert.All(game.Players, p => Assert.Equal(1500, p.Cash));
+            }
         }
     }
 }

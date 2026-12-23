@@ -78,7 +78,7 @@ polished, animated, competitive, room-based online play.
 ## 4. Rules (Hasbro classic — verified against the official Hasbro rulebook)
 
 ### 4.1 Money
-- Each player starts with **1500 EGP**.
+- Each player starts with **1500 EGP** on every board size.
 - Passing or landing on GO pays **200 EGP**, once per circuit. No double for
   landing exactly on GO. Sent directly to Jail: no 200 EGP.
 - Bank never goes broke.
@@ -89,8 +89,8 @@ polished, animated, competitive, room-based online play.
 - Smaller boards (28 / 32): remove **whole colour groups only**, keep the
   4 corners + transports + utilities, keep 2 Chance + 2 Community Chest
   spaces. There is no official 28- or 32-square board — these are derived
-  from classic ratios and must be playtested. Starting cash scales to
-  ≈26% of that board's total property value; GO ≈ starting cash ÷ 7.5.
+  from classic ratios and must be playtested. Starting cash is 1500 on
+  every board (owner, 23 Dec 2026).
 - Street price ladder (EGP, same numerals as classic $):
 
 | Group | Prices | Base rent | House cost |
@@ -122,7 +122,8 @@ polished, animated, competitive, room-based online play.
 - In 15-min Quick matches: hotel after **3 houses**.
 - Bank supply is finite: **32 houses, 12 hotels**; if out, wait; if several
   players want more than the Bank has, buildings are auctioned.
-- Selling buildings: back to the Bank at **half the price paid**, evenly.
+- Selling buildings: back to the Bank at **half the price paid**, evenly. A
+  hotel is sold whole, for half of everything paid for it (its houses included).
 - Direct hotel upgrade (skipping houses) is NOT allowed.
 
 ### 4.4 Jail

@@ -36,7 +36,7 @@ namespace BankAlHazz.UI
         private Vector2 focus;
         private float clock, lit = 1, talkLeft;
 
-        public void Build(List<Player> seats, Board board, string tableLook, float width, float height, Action openScores)
+        public void Build(List<Player> seats, Board board, string theme, float width, float height, Action openScores)
         {
             players = new List<Player>(seats);
             viewWidth = width;
@@ -63,7 +63,7 @@ namespace BankAlHazz.UI
                 boardLines.Add(Ui.Txt(paper, "", -28 * Ui.Dir, y + 1, 124, row, players.Count > 2 ? 34 : 42, UITheme.Primary900, TextAnchor.MiddleCenter, true));
             }
 
-            table = TableBoard.Make(world, board, tableLook);
+            table = TableBoard.Make(world, board, theme);
 
             // Dim the room except the current player's seat, and warm the light there.
             spot = Ui.Node(world, "spot", 0, 0, 0, 0);

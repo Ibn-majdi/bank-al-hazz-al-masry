@@ -109,7 +109,7 @@ namespace BankAlHazz
         };
 
         private static Dictionary<string, string> Card(SeatPlan me) =>
-            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "req", "" }, { "t", "0" } };
+            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "theme", me.Theme }, { "req", "" }, { "t", "0" } };
 
         public static string CleanCode(string raw)
         {
@@ -140,7 +140,7 @@ namespace BankAlHazz
         public void Set(string key, int value) { if (IsHost) Write(key, value.ToString()); }
 
         /// <summary>Tell the room which vehicle and cards this phone will play with next.</summary>
-        public void ShowMe(SeatPlan me) { forMe["ride"] = me.Vehicle; forMe["cards"] = me.Cards; }
+        public void ShowMe(SeatPlan me) { forMe["ride"] = me.Vehicle; forMe["cards"] = me.Cards; forMe["theme"] = me.Theme; }
 
         private void Write(string key, string value)
         {
@@ -153,7 +153,7 @@ namespace BankAlHazz
             if (!CanStart) return;
             var plan = new MatchPlan { BoardSize = BoardSize, Minutes = Minutes, Seed = MatchAction.NewSeed() };
             foreach (var m in lobby.Members)
-                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]) });
+                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]), Theme = Account.Theme(m["theme"]) });
             for (int i = Computers; i > 0; i--)
                 plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0], Vehicle = Account.ComputerVehicle(plan.Seats) });
             for (int i = 0; i < MaxPages; i++) if (lobby["l" + i] != "") Write("l" + i, "");

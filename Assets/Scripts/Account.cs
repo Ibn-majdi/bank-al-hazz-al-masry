@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace BankAlHazz
 {
-    public enum StoreShelf { Cards, Vehicles, Tables, Tickets }
+    public enum StoreShelf { Cards, Vehicles, Themes, Tickets }
 
     public class StoreItem
     {
@@ -16,11 +16,13 @@ namespace BankAlHazz
 
     /// <summary>
     /// What a player has between matches: coins, tickets, helper cards, vehicles and
-    /// tables. It is kept on the phone only, so nothing here may be sold for real
+    /// city themes. It is kept on the phone only, so nothing here may be sold for real
     /// money before the balance moves to a server.
     /// </summary>
     public class Account
     {
+        /// <summary>The theme with the game's own logo, played when nobody has a city theme.</summary>
+        public const string CommonTheme = "general";
         public const int DailyCoins = 150, DailyTickets = 1, FirstCoins = 1000, FirstTickets = 5;
 
         public static readonly StoreItem[] Store =
@@ -29,8 +31,7 @@ namespace BankAlHazz
             Item("a", StoreShelf.Cards, 250), Item("g", StoreShelf.Cards, 250), Item("k", StoreShelf.Cards, 100),
             Item("bicycle", StoreShelf.Vehicles, 0), Item("scooter", StoreShelf.Vehicles, 600), Item("tuktuk", StoreShelf.Vehicles, 1200),
             Item("car", StoreShelf.Vehicles, 2000), Item("limousine", StoreShelf.Vehicles, 4500), Item("private_jet", StoreShelf.Vehicles, 8000),
-            Item("wood", StoreShelf.Tables, 0), Item("indigo", StoreShelf.Tables, 800), Item("marble", StoreShelf.Tables, 1500),
-            Item("khayameya", StoreShelf.Tables, 2200), Item("arabesque", StoreShelf.Tables, 3000),
+            Item(CommonTheme, StoreShelf.Themes, 0), Item("alexandria", StoreShelf.Themes, 1500), Item("cairo", StoreShelf.Themes, 1500), Item("aswan", StoreShelf.Themes, 1500),
             Item("ticket_1", StoreShelf.Tickets, 100), Item("ticket_5", StoreShelf.Tickets, 400, 5), Item("ticket_12", StoreShelf.Tickets, 850, 12)
         };
 
@@ -40,6 +41,8 @@ namespace BankAlHazz
         /// <summary>The vehicle of this name, or the free one.</summary>
         public static string Vehicle(string id) => Find(id) != null && Find(id).Shelf == StoreShelf.Vehicles ? id : "bicycle";
 
+        public static string Theme(string id) => Find(id) != null && Find(id).Shelf == StoreShelf.Themes ? id : CommonTheme;
+
         /// <summary>A vehicle for a computer player that nobody at the table has yet.</summary>
         public static string ComputerVehicle(List<SeatPlan> seats) =>
             Array.Find(new[] { "scooter", "tuktuk", "car", "bicycle" }, v => !seats.Exists(s => s.Vehicle == v)) ?? "bicycle";
@@ -47,11 +50,11 @@ namespace BankAlHazz
         public int Coins { get; private set; } = FirstCoins;
         public int Tickets { get; private set; } = FirstTickets;
         public string Ride { get; private set; } = "bicycle";
-        public string Table { get; private set; } = "wood";
+        public string Look { get; private set; } = CommonTheme;
         /// <summary>The cards chosen to go into the next match, at most PowerCards.MayBring.</summary>
         public string Packed { get; private set; } = "";
         private string cards = "sg";                               // one letter for each card owned
-        private readonly List<string> owned = new List<string>();  // paid vehicles and tables
+        private readonly List<string> owned = new List<string>();  // paid vehicles and themes
         private int giftDay, entered, rewarded;
 
         public int CountOf(string card) => cards.Count(c => c.ToString() == card);
@@ -69,12 +72,12 @@ namespace BankAlHazz
             return true;
         }
 
-        /// <summary>Choose an owned vehicle or table.</summary>
+        /// <summary>Choose an owned vehicle or theme.</summary>
         public void Use(string id)
         {
             if (!Owns(id)) return;
             if (Find(id).Shelf == StoreShelf.Vehicles) Ride = id;
-            if (Find(id).Shelf == StoreShelf.Tables) Table = id;
+            if (Find(id).Shelf == StoreShelf.Themes) Look = id;
         }
 
         /// <summary>Put a card into the next match, or take it out again.</summary>
@@ -142,7 +145,7 @@ namespace BankAlHazz
 
         // ---- on the phone --------------------------------------------------------------
 
-        public string Encode() => string.Join("|", new[] { "1", N(Coins), N(Tickets), cards, string.Join(",", owned.ToArray()), Ride, Table, Packed, N(giftDay), N(entered), N(rewarded) });
+        public string Encode() => string.Join("|", new[] { "1", N(Coins), N(Tickets), cards, string.Join(",", owned.ToArray()), Ride, Look, Packed, N(giftDay), N(entered), N(rewarded) });
 
         private static string N(int v) => v.ToString(CultureInfo.InvariantCulture);
         private static int N(string s) { int v; return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : 0; }

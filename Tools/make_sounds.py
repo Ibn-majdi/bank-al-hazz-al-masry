@@ -119,3 +119,10 @@ t = time(1); air = np.fft.irfft(np.fft.rfft(noise(1)) * np.exp(-((np.arange(SR /
 save("ride_private_jet", air / np.abs(air).max() + .16 * np.sin(2 * np.pi * 1980 * t) + .1 * np.sin(2 * np.pi * 2640 * t), .26, True)
 t = time(.9); lift = np.minimum(1, t / .05) * np.exp(-t * 3)
 save("power", sum(np.sin(2 * np.pi * f * np.maximum(0, t - d)) * (t > d) * np.exp(-np.maximum(0, t - d) * 6) for d, f in ((0, 659), (.08, 880), (.16, 1319), (.24, 1760))) + band(noise(.9), 3000, 9000) * lift * .3, .5)
+
+# ---- moments of the match ---------------------------------------------------------
+save("build", mix(1.1, (0, knock(1.5) * 1.3), (.16, knock(1.35) * 1.3), (.32, knock(1.2) * 1.5), (.46, marimba(783.99, .6)), (.54, marimba(1046.5, .55)), (.46, jingle(3000) * .25)), .6)
+save("gavel", mix(.8, *[(at, (ring(.3, [(410, 1, 30), (890, .7, 42), (1530, .45, 60), (2700, .25, 90)]) + np.pad(knock(1.7), (0, int(.3 * SR) - len(knock(1.7)))) * .8) * v) for at, v in ((0, 1), (.24, .8))]), .7)
+save("bid", mix(.4, (0, marimba(1174.7, .3)), (.07, marimba(1568, .3) * .8)), .42)
+save("key", mix(.9, *[(.05 * k, jingle(rng.uniform(3000, 4200)) * .5) for k in range(4)], (.3, knock(1.2) * 1.4), (.42, marimba(880, .4)), (.52, marimba(1318.5, .38))), .55)
+save("salary", mix(1.2, *[(k * .07, jingle(2200 + k * 170) * .8) for k in range(6)], (.05, bell(1318.5) * .4), (.2, bell(1760) * .4), (.35, bell(2637, .8) * .35)), .55)

@@ -13,6 +13,15 @@ namespace BankAlHazz.EditorTools
             if (!assetPath.StartsWith("Assets/Resources/Audio/")) return;
             var a = (AudioImporter)assetImporter;
             var s = a.defaultSampleSettings;
+            if (assetPath.Contains("/music_"))
+            {
+                // Long pieces are packed and read from storage while they play.
+                s.loadType = AudioClipLoadType.Streaming;
+                s.compressionFormat = AudioCompressionFormat.Vorbis;
+                s.quality = .55f;
+                a.defaultSampleSettings = s;
+                return;
+            }
             s.loadType = AudioClipLoadType.DecompressOnLoad;
             s.compressionFormat = AudioCompressionFormat.PCM;
             s.preloadAudioData = true;

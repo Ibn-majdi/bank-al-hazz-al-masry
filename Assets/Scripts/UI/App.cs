@@ -85,8 +85,8 @@ namespace BankAlHazz.UI
 
         private void Start() => ShowMenu();
 
-        public void ShowMenu() => Open<MenuScreen>("Menu");
-        public void ShowOnline() => Open<OnlineScreen>("Online");
+        public void ShowMenu() { Open<MenuScreen>("Menu"); Sfx.Music("music_menu"); }
+        public void ShowOnline() { Open<OnlineScreen>("Online"); Sfx.Music("music_menu"); }
 
         /// <summary>The store, and back to the screen it was opened from.</summary>
         public void ShowStore(StoreShelf shelf)
@@ -113,6 +113,7 @@ namespace BankAlHazz.UI
         {
             Profile.Enter(link);
             Open<MatchScreen>("Match").Link = link;
+            Sfx.Music("music_match");
         }
 
         /// <summary>Build the match again from its first decision.</summary>

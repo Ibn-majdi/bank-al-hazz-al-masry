@@ -145,6 +145,18 @@ namespace BankAlHazz.Tests
     public class AccountTests
     {
         [Fact]
+        public void ARoomPlaysOnTheFirstCityThemeInItOrTheCommonOne()
+        {
+            var plan = new MatchPlan();
+            plan.Seats.Add(new SeatPlan { Id = "a" }); plan.Seats.Add(new SeatPlan { Id = "b" }); plan.Seats.Add(new SeatPlan { Id = "c" });
+            Assert.Equal("general", plan.Theme);
+            plan.Seats[2].Theme = "cairo"; plan.Seats[1].Theme = "alexandria";
+            Assert.Equal("alexandria", MatchPlan.Decode(plan.Encode()).Theme);
+            plan.Seats[1].Theme = "moon"; // invented by another phone
+            Assert.Equal("cairo", MatchPlan.Decode(plan.Encode()).Theme);
+        }
+
+        [Fact]
         public void BuyingTakesTheCoinsAndUsesTheThing()
         {
             var a = new Account();
@@ -163,14 +175,14 @@ namespace BankAlHazz.Tests
         public void EverythingIsKeptAndNonsenseIsANewAccount()
         {
             var a = new Account();
-            a.Buy("indigo"); a.Buy("k"); a.Pack("k"); a.Pack("s"); a.TakeGift(20000); a.Enter(77, "k", true);
+            Assert.False(a.Buy("aswan")); a.Buy("k"); a.Pack("k"); a.Pack("s"); a.TakeGift(20000); a.Enter(77, "k", true);
             var b = Account.Decode(a.Encode());
             Assert.Equal(a.Encode(), b.Encode());
-            Assert.Equal("indigo", b.Table);
+            Assert.Equal("general", b.Look);
             Assert.False(b.GiftReady(20000));
             Assert.True(b.GiftReady(20001));
             foreach (string bad in new[] { null, "", "1|x", "9|1|1|||||||", "1|-5|-5|zz|q|rocket|gold|sssss|x|y|z" }) Assert.True(Account.Decode(bad).Coins >= 0);
-            Assert.Equal("wood", Account.Decode("1|5|5|zz|q|rocket|gold|sssss|x|y|z").Table);
+            Assert.Equal("general", Account.Decode("1|5|5|zz|q|rocket|gold|sssss|x|y|z").Look);
             Assert.Equal("", Account.Decode("1|5|5|zz|q|rocket|gold|sssss|x|y|z").Packed);
         }
 

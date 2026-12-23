@@ -13,6 +13,7 @@ namespace BankAlHazz.UI
         public Action<BoardSquare> OnTile;
 
         private Board board;
+        private string theme;
         private List<Player> players;
         private RectTransform world, buildings, trail, tokens, dice1, dice2;
         private Image diceImage1, diceImage2;
@@ -23,13 +24,14 @@ namespace BankAlHazz.UI
 
         private float TileWidth => (Size - 2 * Corner) / (board.Size / 4 - 1);
 
-        public void Build(Board boardToShow, List<Player> seats)
+        public void Build(Board boardToShow, List<Player> seats, string themeToShow)
         {
+            theme = themeToShow;
             board = boardToShow;
             players = new List<Player>(seats);
             world = Ui.Node(transform, "world", 0, 0, Size, Size);
             Ui.Img(world, "ui_shadow", 0, -24, Size + 90, Size + 90, new Color(.05f, .1f, .25f, .5f));
-            Ui.Img(world, "ui_card", 0, -16, Size + 16, Size + 16, UITheme.Primary900); // slab side
+            Ui.Img(world, "ui_card", 0, -16, Size + 16, Size + 16, UITheme.BoardSide(theme)); // slab side
             Surface();
             buildings = Ui.Node(world, "buildings", 0, 0, 0, 0);
             trail = Ui.Node(world, "trail", 0, 0, 0, 0);
@@ -47,8 +49,9 @@ namespace BankAlHazz.UI
         }
 
         /// <summary>Only what is printed on the board, for the one lying on the table.</summary>
-        public void BuildFlat(Board boardToShow)
+        public void BuildFlat(Board boardToShow, string themeToShow)
         {
+            theme = themeToShow;
             board = boardToShow;
             world = (RectTransform)transform;
             Surface();
@@ -56,11 +59,14 @@ namespace BankAlHazz.UI
 
         private void Surface()
         {
-            Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Primary600);
-            Ui.Img(world, "ui_tile", 0, 0, Size - 2 * Corner, Size - 2 * Corner, UITheme.Primary50);
-            Ui.Logo(world, 0, 170, 400, false);
-            Ui.Img(world, "chance_card", 210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, -12);
-            Ui.Img(world, "community_card", -210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, 12);
+            // A city theme shows its city, so the logo and the card piles make room for it.
+            bool city = theme != Account.CommonTheme;
+            float inside = Size - 2 * Corner, pile = city ? 158 : 210, px = city ? 262 : 210, py = city ? -258 : -190;
+            Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Board(theme));
+            Ui.Img(world, "theme_" + theme, 0, 0, inside, inside);
+            Ui.Logo(world, 0, city ? 262 : 170, city ? 215 : 400, false);
+            Ui.Img(world, "chance_card", px, py, pile, pile * 1.095f).transform.localRotation = Quaternion.Euler(0, 0, -12);
+            Ui.Img(world, "community_card", -px, py, pile, pile * 1.095f).transform.localRotation = Quaternion.Euler(0, 0, 12);
             for (int i = 0; i < board.Size; i++) Tile(board.GetSquare(i));
         }
 

@@ -85,6 +85,14 @@ def ticket():
     return shrink(a).rotate(14, Image.BICUBIC)
 
 
+def note():
+    def shape(d):
+        for x, y in ((66, 196), (184, 172)):
+            d.ellipse([(x - 38) * K, (y - 29) * K, (x + 38) * K, (y + 29) * K], fill=255); d.rectangle([(x + 16) * K, (y - 136) * K, (x + 38) * K, y * K], fill=255)
+        d.polygon(pts((82, 36), (222, 8), (222, 62), (82, 90)), fill=255)
+    return shrink(puff(mask(256, 256, shape), (44, 98, 214), 13))
+
+
 def tag():
     a = puff(mask(256, 256, lambda d: d.polygon(pts((20, 128), (84, 44), (236, 44), (236, 212), (84, 212)), fill=255)), (52, 172, 104), 16)
     hole = mask(256, 256, lambda d: d.ellipse([62 * K, 108 * K, 102 * K, 148 * K], fill=255))
@@ -159,7 +167,7 @@ def card(colour, draw):
 def big(im, s): return im.resize((s, int(im.height * s / im.width)), Image.LANCZOS)
 
 
-made = {'icon_shield': shield(), 'icon_ticket': ticket()}
+made = {'icon_shield': shield(), 'icon_ticket': ticket(), 'icon_music': note()}
 for n, im in made.items(): im.save(ART + n + '.png', optimize=True)
 t, l, st = tag(), loop(), steps()
 

@@ -102,15 +102,26 @@ namespace BankAlHazz
                     HousesRemaining += p.Houses; // 4 houses return to the Bank
                     p.Houses = 0;
                     p.HasHotel = true;
+                    p.HousesInHotel = housesForHotel;
                 }
             }
             HotelsRemaining--;
             return true;
         }
 
-        /// <summary>Sell one house back to the Bank at half price, evenly (reverse of building).</summary>
+        /// <summary>
+        /// Sell one house back to the Bank at half price, evenly (reverse of building).
+        /// A hotel is sold whole, for half of everything paid for it.
+        /// </summary>
         public bool SellHouse(Player player, Property property)
         {
+            if (property.Owner == player && property.HasHotel)
+            {
+                player.Receive(property.HotelCost / 2);
+                property.HasHotel = false;
+                HotelsRemaining++;
+                return true;
+            }
             if (property.Owner != player || property.Houses <= 0) return false;
             int max = 0;
             foreach (var p in board.PropertiesInGroup(property.Group))
@@ -151,7 +162,7 @@ namespace BankAlHazz
                 if (p.Owner != player) continue;
                 if (p.HasHotel)
                 {
-                    gained += p.HouseCost / 2;
+                    gained += p.HotelCost / 2;
                     HotelsRemaining++;
                     // The 4 houses a hotel swallowed went back to the Bank when
                     // the HOTEL was built (see BuildHotel). Returning them again

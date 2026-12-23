@@ -91,6 +91,28 @@ namespace BankAlHazz.Tests
             Assert.Equal(GameConfig.TotalHotels, bank.HotelsRemaining);
         }
 
+        [Theory]
+        [InlineData(4, 125)] // four houses and the hotel at 50 each: 250 paid
+        [InlineData(3, 100)] // quick match: three houses and the hotel
+        public void AHotelSells_ForHalfOfEverythingPaidForIt(int houses, int back)
+        {
+            GiveFullSet(PropertyGroup.Brown);
+            var brown = board.PropertiesInGroup(PropertyGroup.Brown);
+            int before = owner.NetWorth();
+            BuildEvenly(PropertyGroup.Brown, houses);
+            bank.BuildHotel(owner, brown[0], houses);
+            Assert.Equal(before, owner.NetWorth()); // building alone makes nobody richer or poorer
+
+            int cash = owner.Cash, raise = owner.RaiseableCash();
+            Assert.True(bank.SellHouse(owner, brown[0]));
+
+            Assert.Equal(cash + back, owner.Cash);
+            Assert.Equal(raise, owner.RaiseableCash());
+            Assert.False(brown[0].HasHotel);
+            Assert.Equal(GameConfig.TotalHotels, bank.HotelsRemaining);
+            Assert.False(bank.SellHouse(owner, brown[0]));
+        }
+
         [Fact]
         public void BuildingAHotel_ReturnsItsHousesToTheBank()
         {

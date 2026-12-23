@@ -119,7 +119,7 @@ namespace BankAlHazz.UI
             string can = "", reason;
             if (bank.CanBuildHotel(owner, p, game.HousesForHotel, out reason)) can += "t";
             else if (bank.CanBuildHouse(owner, p, out reason)) can += "h";
-            if (p.Houses > 0) can += "x";
+            if (p.Houses > 0 || p.HasHotel) can += "x";
             if (!p.IsMortgaged && (!p.IsStreet || game.GroupHasNoBuildings(p.Group))) can += "m";
             if (p.IsMortgaged && owner.CanAfford(p.UnmortgageCost)) can += "u";
             return can;
@@ -136,7 +136,7 @@ namespace BankAlHazz.UI
             for (int i = 0; i < actions.Length; i++)
             {
                 char what = actions[i];
-                string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? "sell_house" : what == 'm' ? "mortgage" : "unmortgage";
+                string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? (p.HasHotel ? "sell_hotel" : "sell_house") : what == 'm' ? "mortgage" : "unmortgage";
                 Ui.Btn(body, Localization.Get(key), SideX, y - i * 132, 430, 112, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what));
             }
             y -= actions.Length * 132;

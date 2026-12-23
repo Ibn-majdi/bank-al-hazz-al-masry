@@ -20,7 +20,7 @@ namespace BankAlHazz.UI
         public static int Today => (int)(DateTime.Now.Date - new DateTime(2026, 1, 1)).TotalDays + 1;
 
         /// <summary>The seat this player takes in a match.</summary>
-        public static SeatPlan Seat(string name, string avatar) => new SeatPlan { Name = name, Avatar = avatar, Vehicle = Mine.Ride, Cards = Mine.Packed };
+        public static SeatPlan Seat(string name, string avatar) => new SeatPlan { Name = name, Avatar = avatar, Vehicle = Mine.Ride, Cards = Mine.Packed, Theme = Mine.Look };
 
         public static void Enter(IMatchLink link)
         {

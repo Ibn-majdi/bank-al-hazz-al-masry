@@ -88,8 +88,8 @@ void Shopping()
         foreach (var t in World.Active(World.Roots).Where(t => t.gameObject.GetComponent<Button>() != null && t.parent.gameObject.name == "item").ToList()) if (!t.dead) { t.gameObject.GetComponent<Button>().onClick.go(); World.Frame(); }
     }
     for (int i = 0; i < 40; i++) mine.TakeGift(Profile.Today + 1 + i); // savings
-    string[] tables = { "wood", "indigo", "marble", "khayameya", "arabesque" }, rides = { "bicycle", "scooter", "private_jet", "limousine" };
-    foreach (string id in new[] { tables[seed % 5], rides[seed % 4] }) { mine.Buy(id); mine.Use(id); }
+    string[] tables = { "general", "alexandria", "cairo", "aswan" }, rides = { "bicycle", "scooter", "private_jet", "limousine" };
+    foreach (string id in new[] { tables[seed % 4], rides[seed % 4] }) { mine.Buy(id); mine.Use(id); }
     App.Instance.ShowMenu(); World.Frame(); World.Frame(); Shot("31-menu-after");
 }
 void Call(string n) => typeof(MatchScreen).GetMethod(n, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, null);

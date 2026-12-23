@@ -8,7 +8,7 @@ namespace BankAlHazz
     /// <summary>One seat of a match, as agreed before it starts.</summary>
     public class SeatPlan
     {
-        public string Id = "", Name = "", Avatar = "", Vehicle = "bicycle", Cards = ""; // Cards: helper cards brought along
+        public string Id = "", Name = "", Avatar = "", Vehicle = "bicycle", Cards = "", Theme = Account.CommonTheme; // Cards: helper cards brought along
         public bool IsAI;
     }
 
@@ -21,13 +21,26 @@ namespace BankAlHazz
         public int BoardSize = 40, Minutes = 30, Seed;
         public readonly List<SeatPlan> Seats = new List<SeatPlan>();
 
+        /// <summary>
+        /// One theme for the whole room: that of the first seat (the owner of the room
+        /// first) that brought a city theme, or the common one.
+        /// </summary>
+        public string Theme
+        {
+            get
+            {
+                var seat = Seats.Find(s => s.Theme != Account.CommonTheme);
+                return seat == null ? Account.CommonTheme : seat.Theme;
+            }
+        }
+
         public int SeatOf(string id) => Seats.FindIndex(s => !s.IsAI && s.Id == id);
 
         public string Encode()
         {
             var b = new StringBuilder(BoardSize + "|" + Minutes + "|" + Seed);
             foreach (var s in Seats)
-                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name)).Append(',').Append(s.Vehicle).Append(',').Append(s.Cards);
+                b.Append('|').Append(s.IsAI ? "1" : "0").Append(',').Append(Uri.EscapeDataString(s.Id)).Append(',').Append(s.Avatar).Append(',').Append(Uri.EscapeDataString(s.Name)).Append(',').Append(s.Vehicle).Append(',').Append(s.Cards).Append(',').Append(s.Theme);
             return b.ToString();
         }
 
@@ -42,8 +55,8 @@ namespace BankAlHazz
             for (int i = 3; i < parts.Length; i++)
             {
                 var f = parts[i].Split(',');
-                if (f.Length != 6) return null;
-                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])), Vehicle = Account.Vehicle(f[4]), Cards = PowerCards.Clean(f[5]) });
+                if (f.Length != 7) return null;
+                plan.Seats.Add(new SeatPlan { IsAI = f[0] == "1", Id = Uri.UnescapeDataString(f[1]), Avatar = f[2], Name = PlayerName.Clean(Uri.UnescapeDataString(f[3])), Vehicle = Account.Vehicle(f[4]), Cards = PowerCards.Clean(f[5]), Theme = Account.Theme(f[6]) });
             }
             return plan;
         }

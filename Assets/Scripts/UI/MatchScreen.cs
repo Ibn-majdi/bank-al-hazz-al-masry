@@ -35,7 +35,7 @@ namespace BankAlHazz.UI
         private RectTransform panel, feed, sheet, notice, powers;
         private CanvasGroup boardGroup, roomGroup;
         private Text timer;
-        private GameObject mutedMark;
+        private GameObject mutedMark, noMusicMark;
         private class NewsItem { public Player Who; public string Text, Amount; public Color Colour; }
         private readonly List<NewsItem> news = new List<NewsItem>();
         private readonly HashSet<Player> away = new HashSet<Player>();
@@ -118,12 +118,12 @@ namespace BankAlHazz.UI
             var roomNode = Ui.Bleed(transform, "room");
             roomGroup = roomNode.gameObject.AddComponent<CanvasGroup>();
             room = roomNode.gameObject.AddComponent<SceneView>();
-            room.Build(seats, board, Profile.Mine.Table, roomNode.rect.width, roomNode.rect.height, () => dialogs.ShowScores(seats, game.CurrentPlayer));
+            room.Build(seats, board, Link.Plan.Theme, roomNode.rect.width, roomNode.rect.height, () => dialogs.ShowScores(seats, game.CurrentPlayer));
 
             var boardNode = Ui.Fill(transform, "board");
             boardGroup = boardNode.gameObject.AddComponent<CanvasGroup>();
             boardView = boardNode.gameObject.AddComponent<BoardView>();
-            boardView.Build(board, seats);
+            boardView.Build(board, seats, Link.Plan.Theme);
             boardView.OnTile = sq => { if (sq.Property != null && !dialogs.IsOpen) OpenCity(sq.Property); };
             room.RefreshTable(boardView.ShownAt);
             Show(false);
@@ -148,6 +148,11 @@ namespace BankAlHazz.UI
             mark.transform.localRotation = Quaternion.Euler(0, 0, 45);
             mutedMark = mark.gameObject;
             mutedMark.SetActive(Sfx.Muted);
+            Ui.IconBtn(transform, "icon_music", Edge + 264, -Edge - 48, 96, () => { Sfx.NoMusic = !Sfx.NoMusic; noMusicMark.SetActive(Sfx.NoMusic); }, 0, 1);
+            var noMusic = Ui.Img(transform, "ui_pill", Edge + 264, -Edge - 48, 88, 12, UITheme.Danger, 0, 1);
+            noMusic.transform.localRotation = Quaternion.Euler(0, 0, 45);
+            noMusicMark = noMusic.gameObject;
+            noMusicMark.SetActive(Sfx.NoMusic);
             Ui.Img(transform, "ui_pill", Edge + 104, -Edge - 142, 208, 68, UITheme.Primary700, 0, 1);
             timer = Ui.Txt(transform, "", Edge + 104, -Edge - 140, 190, 68, 36, Color.white, TextAnchor.MiddleCenter, true, 0, 1);
 
@@ -519,8 +524,8 @@ namespace BankAlHazz.UI
                 case 'u': done = bank.Unmortgage(p, city); break;
             }
             if (!done) return true;
+            Sfx.Play(what == 'h' || what == 't' ? "build" : "coin");
             News(what == 'h' || what == 't' ? "built_in" : what == 'x' ? "sold_in" : what == 'm' ? "mortgaged_it" : "freed_it", p, NameOf(city), p.Cash - before);
-            Sfx.Play("coin");
             lastManaged = city;
             reopen = p == me;
             Sync();
@@ -559,7 +564,7 @@ namespace BankAlHazz.UI
             News("used_card", p, PowerCardView.NameOf(card));
             yield return ShowPower(p, card);
             game.PlayCard(card, steps);
-            if (card == PowerCards.JailKey) News("left_jail", p);
+            if (card == PowerCards.JailKey) { News("left_jail", p); Sfx.Play("key"); }
             RefreshHud();
         }
 
@@ -805,7 +810,7 @@ namespace BankAlHazz.UI
                 if (step == 0 || !auction.PlaceBid(p, bid)) auction.Pass(p);
                 else
                 {
-                    Sfx.Play("coin");
+                    Sfx.Play("bid");
                     // Everyone else is already out: the bid wins.
                     if (game.Players.Count(auction.IsBidding) == 1) auction.Close();
                 }
@@ -814,6 +819,7 @@ namespace BankAlHazz.UI
             }
             yield return Ui.Wait(.9f);
             dialogs.Close();
+            Sfx.Play("gavel");
             if (city.Owner != null) News("auction_won", city.Owner, NameOf(city), -auction.CurrentBid);
             else News("auction_none", null, NameOf(city));
             Sync();
@@ -861,7 +867,7 @@ namespace BankAlHazz.UI
                     case GameEventKind.Money:
                         if (e.Player != null) shownCash[e.Player] -= e.Amount;
                         if (e.Other != null) shownCash[e.Other] += e.Amount;
-                        if (e.Player == null) News("got", e.Other, null, e.Amount);
+                        if (e.Player == null) { News("got", e.Other, null, e.Amount); Sfx.Play("salary", .8f); }
                         else if (e.Other == me) News("paid_me", e.Player, null, e.Amount);
                         else News("paid_to", e.Player, e.Other == null ? Localization.Get("no_owner") : e.Other.DisplayName, -e.Amount);
                         yield return GoTo(false);
@@ -885,6 +891,7 @@ namespace BankAlHazz.UI
                         break;
                     case GameEventKind.LeftJail:
                         News("left_jail", e.Player);
+                        Sfx.Play("key");
                         RefreshHud();
                         break;
                     case GameEventKind.Power:

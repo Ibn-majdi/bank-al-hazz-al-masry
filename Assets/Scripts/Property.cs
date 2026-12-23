@@ -23,6 +23,8 @@ namespace BankAlHazz
         public bool IsMortgaged;
         public int Houses;      // 0..4
         public bool HasHotel;
+        /// <summary>How many houses became the hotel: 3 in quick matches.</summary>
+        public int HousesInHotel = GameConfig.MaxHousesPerProperty;
 
         // Rent with 1..4 houses and hotel, for streets. Index: houses count
         // (0 = site rent, 4 = 4 houses, 5 = hotel). Filled from the classic
@@ -43,6 +45,8 @@ namespace BankAlHazz
         }
 
         public int HouseCost => GameConfig.HouseCostForGroup(Group);
+        /// <summary>Everything paid for a hotel: its houses, and one house price more.</summary>
+        public int HotelCost => (HousesInHotel + 1) * HouseCost;
         public int MortgageValue => Price / 2;
         public int UnmortgageCost => MortgageValue + Mathf.RoundToInt(MortgageValue * GameConfig.MortgageInterestRate);
         public bool IsOwned => Owner != null;
@@ -90,7 +94,7 @@ namespace BankAlHazz
         {
             // Buildings sell back to the Bank at half the price paid.
             int value = Houses * (HouseCost / 2);
-            if (HasHotel) value += HouseCost / 2;
+            if (HasHotel) value += HotelCost / 2;
             return value;
         }
     }
