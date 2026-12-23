@@ -22,6 +22,12 @@ const fs = require('fs'), path = require('path'), { chromium } = require('playwr
         g.setTransform(...i.m); g.globalAlpha = i.c[3]; const { w, h } = i;
         if (i.text) {
           g.font = `${i.size}px ${i.font}`; g.fillStyle = `rgb(${i.c.slice(0, 3)})`; g.fontKerning = 'none'; g.textBaseline = 'alphabetic';
+          if (i.arc) { // bend it in thin upright slices, centred on its real shape
+            const s = '\u202D' + i.text, q = g.measureText(s), tw = Math.ceil(q.width) + 8, up = q.actualBoundingBoxAscent, dn = q.actualBoundingBoxDescent, k = document.createElement('canvas'), K = 3;
+            k.width = tw * K; k.height = (up + dn + 8) * K; const o = k.getContext('2d'); o.scale(K, K); o.font = g.font; o.fontKerning = 'none'; o.fillStyle = g.fillStyle; o.shadowColor = 'rgba(10,33,102,.75)'; o.shadowOffsetY = 2.5 * K; o.fillText(s, 4, up + 4);
+            for (let x = 0; x < tw; x++) { const a = (x + .5 - tw / 2) / i.arc; g.save(); g.translate(Math.sin(a) * i.arc, i.arc - Math.cos(a) * i.arc); g.rotate(a); g.drawImage(k, x * K, 0, K, k.height, -.7, -(up + dn + 8) / 2, 1.4, up + dn + 8); g.restore(); }
+            g.restore(); continue;
+          }
           const L = i.text.split('\n'), lh = i.size * 1.874 * .8, a = i.align.slice(6);
           L.forEach((s, n) => { s = '\u202D' + s; const tw = g.measureText(s).width; g.fillText(s, a === 'Left' ? -w / 2 : a === 'Right' ? w / 2 - tw : -tw / 2, (n - (L.length - 1) / 2) * lh + i.size * .366); });
         } else if (i.mesh) { // a bent picture: draw it triangle by triangle

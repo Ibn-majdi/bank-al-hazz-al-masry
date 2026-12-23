@@ -24,6 +24,7 @@ namespace BankAlHazz.UI
         private RectTransform world, spot, talk;
         private Image glow, dark;
         private readonly List<Text> boardLines = new List<Text>();
+        private readonly List<Image> turnMarks = new List<Image>();
         private readonly Dictionary<Player, LiveFigure> figures = new Dictionary<Player, LiveFigure>();
         private LiveFigure banker;
         private List<Player> players;
@@ -41,10 +42,20 @@ namespace BankAlHazz.UI
             banker = LiveFigure.Banker(world, 1.25f);
             var hit = Ui.Img(world, "ui_tile", At(195, 445).x, At(195, 445).y, 290, 330, new Color(1, 1, 1, 0));
             Ui.Clickable(hit, openScores, false);
-            var paper = Ui.Node(world, "paper", At(200, 447).x, At(200, 447).y, 240, 240);
-            paper.localRotation = Quaternion.Euler(0, 0, 3);
+            // The sheet on the easel, seen a little from the side: a face and a sum for each player.
+            var paper = Ui.Node(world, "paper", At(203, 452).x, At(203, 452).y, 204, 236);
+            paper.localRotation = Quaternion.Euler(0, 0, 9.8f);
+            Ui.Txt(paper, Localization.Get("scores"), 0, 94, 190, 40, 32, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+            Ui.Img(paper, "ui_pill", 0, 69, 168, 5, UITheme.Gold500);
+            float row = Mathf.Min(62, 168f / players.Count), top = 58 - (168 - row * players.Count) * .25f;
             for (int i = 0; i < players.Count; i++)
-                boardLines.Add(Ui.Txt(paper, "", 0, 84 - i * 56, 226, 50, 32, Color.Lerp(UITheme.Players[players[i].SeatIndex], UITheme.Ink, .35f), TextAnchor.MiddleCenter, true));
+            {
+                float y = top - row * (i + .5f), face = row - 8;
+                turnMarks.Add(Ui.Img(paper, "ui_pill", 0, y, 196, row - 2, UITheme.Gold200));
+                Ui.Img(paper, "ui_circle", 66 * Ui.Dir, y, face, face, UITheme.Players[players[i].SeatIndex]);
+                Ui.Img(paper, "face_" + players[i].AvatarId, 66 * Ui.Dir, y, face - 6, face - 6);
+                boardLines.Add(Ui.Txt(paper, "", -28 * Ui.Dir, y + 1, 124, row, players.Count > 2 ? 34 : 42, UITheme.Primary900, TextAnchor.MiddleCenter, true));
+            }
 
             // Dim the room except the current player's seat, and warm the light there.
             spot = Ui.Node(world, "spot", 0, 0, 0, 0);
@@ -95,7 +106,7 @@ namespace BankAlHazz.UI
         }
 
         public void Happy(Player p, string key = "say_got") { figures[p].Cheer(); Say(p, key); }
-        public void Unhappy(Player p, string key = "say_paid") { figures[p].Sulk(); Say(p, key); }
+        public void Unhappy(Player p, string key = "say_paid") { Sfx.Play("sad", .7f); figures[p].Sulk(); Say(p, key); }
 
         public void BankerSays(string key)
         {
@@ -138,12 +149,16 @@ namespace BankAlHazz.UI
         public IEnumerator Wide() { yield return Zoom(Table, 0); yield return Light(1); }
         public IEnumerator LookAtBank() { yield return Light(0); yield return Zoom(new Vector2(560, 560), .95f); }
 
-        public void Spotlight(Player p) => spot.anchoredPosition = At(Chairs[p.SeatIndex] + new Vector2(0, -60));
+        public void Spotlight(Player p)
+        {
+            spot.anchoredPosition = At(Chairs[p.SeatIndex] + new Vector2(0, -60));
+            for (int i = 0; i < turnMarks.Count; i++) turnMarks[i].gameObject.SetActive(players[i] == p);
+        }
 
         public void Refresh(Func<Player, int> cash)
         {
             for (int i = 0; i < players.Count; i++)
-                Ui.Set(boardLines[i], players[i].IsBankrupt ? "-" : players[i].DisplayName.Split(' ')[0] + " " + cash(players[i]));
+                Ui.Set(boardLines[i], players[i].IsBankrupt ? "-" : Localization.Number(cash(players[i])));
         }
 
         /// <summary>A bankrupt player fades at the table.</summary>
@@ -171,7 +186,7 @@ namespace BankAlHazz.UI
             Vector2 a = At(from == null ? Drawer : Chairs[from.SeatIndex]), b = At(to == null ? Drawer : Chairs[to.SeatIndex]);
             var items = new List<RectTransform>();
             for (int i = 0; i < 7; i++) items.Add(Ui.Img(world, i % 3 == 0 ? "icon_banknotes" : "icon_coin", a.x, a.y, 90, 90).rectTransform);
-            Sfx.Play(Sfx.Coin);
+            Sfx.Play("coin");
             yield return Ui.Tween(.8f, k => k, k =>
             {
                 for (int i = 0; i < items.Count; i++)
@@ -182,7 +197,7 @@ namespace BankAlHazz.UI
                 }
             });
             foreach (var item in items) Destroy(item.gameObject);
-            Sfx.Play(Sfx.Coin);
+            Sfx.Play("coin");
         }
     }
 }

@@ -27,9 +27,9 @@ namespace BankAlHazz.UI
             Ui.IconBtn(transform, "icon_sound", -100, -80, 96, () => { Sfx.Muted = !Sfx.Muted; Build(); }, 1, 1);
             if (Sfx.Muted) Ui.Img(transform, "ui_pill", -100, -80, 90, 12, UITheme.Danger, 1, 1).transform.localRotation = Quaternion.Euler(0, 0, 45);
 
-            Ui.Img(transform, "game_logo", 0, -270, 470, 395, null, .5f, 1);
-            Ui.Txt(transform, Localization.Get("app_name"), 0, -349, 352, 70, Localization.Current == Language.Arabic ? 42 : 29, Color.white, TextAnchor.MiddleCenter, true, .5f, 1);
-            Ui.Txt(transform, Localization.Get("subtitle"), 0, -492, 600, 80, UITheme.H2, UITheme.Primary900, TextAnchor.MiddleCenter, true, .5f, 1);
+            // The logo fills the sky between the top edge and the characters.
+            float sky = ((RectTransform)transform).rect.height - 1310, wide = Mathf.Clamp(sky * .95f, 480, 760);
+            Ui.Logo(transform, 0, 1310 + sky * .5f, wide, true, .5f, 0);
 
             Ui.Card(transform, 0, 505, 984, 810, null, .5f, 0);
             Characters(transform, 1080, setup.Avatar, i => { setup.Avatar = i; Build(); });

@@ -24,6 +24,7 @@ namespace BankAlHazz.UI
         public RoomSession Room;
 
         private RectTransform root;
+        private Rect fitted;
         private GameObject screen;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -42,7 +43,9 @@ namespace BankAlHazz.UI
             if (Camera.main == null) new GameObject("Camera", typeof(Camera), typeof(AudioListener)).tag = "MainCamera";
             Camera.main.clearFlags = CameraClearFlags.SolidColor;
             Camera.main.backgroundColor = UITheme.Bg;
-            Sfx.Init(gameObject.AddComponent<AudioSource>());
+            // The scene has a camera but nothing that listens: without this the game is silent.
+            if (Camera.main.GetComponent<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
+            Sfx.Init(gameObject);
 
             var canvasObject = new GameObject("Canvas", typeof(RectTransform));
             canvasObject.transform.SetParent(transform, false);
@@ -62,7 +65,13 @@ namespace BankAlHazz.UI
             events.AddComponent<StandaloneInputModule>();
 
             root = Ui.Fill(canvasObject.transform, "SafeArea");
-            Rect safe = Screen.safeArea;
+            FitScreen();
+        }
+
+        /// <summary>Keep the content clear of the camera hole; backgrounds go behind it.</summary>
+        private void FitScreen()
+        {
+            Rect safe = fitted = Screen.safeArea;
             if (Screen.width > 0 && Screen.height > 0)
             {
                 root.anchorMin = new Vector2(safe.xMin / Screen.width, safe.yMin / Screen.height);
@@ -106,7 +115,12 @@ namespace BankAlHazz.UI
             ShowOnline();
         }
 
-        private void Update() => Room?.Tick(Time.deltaTime);
+        private void Update()
+        {
+            Rect safe = Screen.safeArea;
+            if (safe.y != fitted.y || safe.height != fitted.height || safe.width != fitted.width) FitScreen();
+            Room?.Tick(Time.deltaTime);
+        }
 
         private T Open<T>(string screenName) where T : MonoBehaviour
         {

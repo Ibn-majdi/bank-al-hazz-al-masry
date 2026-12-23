@@ -14,9 +14,9 @@ namespace BankAlHazz.UI
 
         private Board board;
         private List<Player> players;
-        private RectTransform world, buildings, tokens, dice1, dice2;
+        private RectTransform world, buildings, trail, tokens, dice1, dice2;
         private Image diceImage1, diceImage2;
-        private readonly Dictionary<Player, RectTransform> pawns = new Dictionary<Player, RectTransform>();
+        private readonly Dictionary<Player, Vehicle> pawns = new Dictionary<Player, Vehicle>();
         private readonly Dictionary<Player, int> shownAt = new Dictionary<Player, int>();
         private float zoom = 1;
         private Vector2 focus;
@@ -32,21 +32,16 @@ namespace BankAlHazz.UI
             Ui.Img(world, "ui_card", 0, -16, Size + 16, Size + 16, UITheme.Primary900); // slab side
             Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Primary600);
             Ui.Img(world, "ui_tile", 0, 0, Size - 2 * Corner, Size - 2 * Corner, UITheme.Primary50);
-            Ui.Img(world, "game_logo", 0, 170, 400, 330);
-            Ui.Txt(world, Localization.Get("app_name"), 0, 104, 300, 60, Ui.Dir > 0 ? 34 : 24, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Logo(world, 0, 170, 400, false);
             Ui.Img(world, "chance_card", 210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, -12);
             Ui.Img(world, "community_card", -210, -190, 210, 230).transform.localRotation = Quaternion.Euler(0, 0, 12);
             for (int i = 0; i < board.Size; i++) Tile(board.GetSquare(i));
             buildings = Ui.Node(world, "buildings", 0, 0, 0, 0);
+            trail = Ui.Node(world, "trail", 0, 0, 0, 0);
             tokens = Ui.Node(world, "tokens", 0, 0, 0, 0);
-            string[] vehicles = { "pawn_bicycle", "pawn_scooter", "pawn_tuktuk", "pawn_car" };
             foreach (var p in players)
             {
-                var pawn = Ui.Node(tokens, "pawn", 0, 0, 64, 64);
-                Ui.Img(pawn, "ui_circle", 0, -18, 58, 30, new Color(0, 0, 0, .3f));
-                Ui.Img(pawn, "ui_circle", 0, -14, 58, 32, UITheme.Players[p.SeatIndex]);
-                Ui.Img(pawn, vehicles[p.SeatIndex], 0, 14, 72, 72);
-                pawns[p] = pawn;
+                pawns[p] = Vehicle.Make(tokens, trail, p.SeatIndex);
                 Place(p, p.Position);
             }
             dice1 = Ui.Node(world, "die", -75, -30, 150, 150);
@@ -157,48 +152,102 @@ namespace BankAlHazz.UI
             return players.Count == 1 ? c : c + new Vector2(seat % 2 == 0 ? -17 : 17, seat < 2 ? -8 : 20);
         }
 
+        private RectTransform Pawn(Player p) => (RectTransform)pawns[p].transform;
+
         public void Place(Player p, int index)
         {
             shownAt[p] = index;
-            pawns[p].anchoredPosition = Spot(p, index);
+            Pawn(p).anchoredPosition = Spot(p, index);
         }
 
         public void Remove(Player p) => pawns[p].gameObject.SetActive(false);
 
+        /// <summary>
+        /// Drive along the edge of the board: speed up, round the corners, brake on
+        /// the last square. Every square lights up as the vehicle passes it.
+        /// </summary>
         public IEnumerator Walk(Player p, int to, bool backwards)
         {
-            var pawn = pawns[p];
+            var pawn = Pawn(p);
+            var vehicle = pawns[p];
             pawn.SetAsLastSibling();
-            int step = backwards ? board.Size - 1 : 1;
-            int distance = ((backwards ? shownAt[p] - to : to - shownAt[p]) + board.Size) % board.Size;
-            // Long card trips run faster, so they never feel slow.
-            float hop = distance > 12 ? .09f : .18f, rest = distance > 12 ? .01f : .06f;
-            while (shownAt[p] != to)
+            var stops = new List<Vector2> { pawn.anchoredPosition };
+            var squares = new List<int> { shownAt[p] };
+            while (squares[squares.Count - 1] != to)
             {
-                Vector2 a = pawn.anchoredPosition;
-                int next = (shownAt[p] + step) % board.Size;
-                Vector2 b = Spot(p, next);
-                yield return Ui.Tween(hop, Ui.OutQuad, k =>
-                {
-                    pawn.anchoredPosition = Vector2.LerpUnclamped(a, b, k) + new Vector2(0, Mathf.Sin(k * Mathf.PI) * 40);
-                    Look(pawn.anchoredPosition, zoom);
-                });
-                shownAt[p] = next;
-                Sfx.Play(Sfx.Hop);
-                yield return Ui.Wait(rest);
+                squares.Add((squares[squares.Count - 1] + (backwards ? board.Size - 1 : 1)) % board.Size);
+                stops.Add(Spot(p, squares[squares.Count - 1]));
             }
+            int n = stops.Count - 1;
+            if (n == 0) yield break;
+            var reach = new float[n + 1]; // distance from the start to each square
+            for (int i = 1; i <= n; i++) reach[i] = reach[i - 1] + Length(stops[i] - stops[i - 1]);
+            float length = reach[n];
+
+            Vector2 first = (stops[1] - stops[0]) * (backwards ? -1 : 1);
+            yield return vehicle.SetOff(first.x > 1 || first.x > -1 && first.y < 0);
+            // Long card trips go faster, so they never feel slow.
+            float seconds = .5f + .19f * Mathf.Min(n, 12) + .05f * Mathf.Max(0, n - 12);
+            float gain = Mathf.Min(.3f, .45f / seconds), brake = Mathf.Min(.4f, .6f / seconds), top = 1 / (1 - gain / 2 - brake / 2);
+            int passed = 0;
+            yield return Ui.Tween(seconds, k => k, k =>
+            {
+                float speed = k < gain ? k / gain : k > 1 - brake ? (1 - k) / brake : 1, push = k < gain ? 1 : k > 1 - brake ? -1 : 0;
+                float done = k < gain ? k * k / gain / 2 : k > 1 - brake ? 1 / top - (1 - k) * (1 - k) / brake / 2 : k - gain / 2;
+                float at = k >= 1 ? length : done * top * length;
+                // Averaging a little before and after turns the corners into curves.
+                float round = Mathf.Min(38, Mathf.Min(at, length - at));
+                Vector2 back = Along(stops, reach, at - round), front = Along(stops, reach, at + round);
+                pawn.anchoredPosition = (back + front) * .5f;
+                Vector2 ahead = Along(stops, reach, Mathf.Min(length, at + 40)) - Along(stops, reach, Mathf.Max(0, at - 40));
+                vehicle.Drive(ahead * ((backwards ? -1 : 1) / Mathf.Max(1, Length(ahead))), speed, push, backwards);
+                Look(pawn.anchoredPosition, zoom);
+                while (passed < n && at >= reach[passed + 1] - 1)
+                {
+                    passed++;
+                    shownAt[p] = squares[passed];
+                    Light(squares[passed], UITheme.Players[p.SeatIndex], passed == n);
+                    // a small scale that climbs towards the last square
+                    Sfx.Play("tick", passed == n ? .8f : .4f, .8f + .5f * Mathf.Min(passed, 12) / 12f);
+                }
+            });
+            yield return vehicle.Park();
         }
 
+        private static float Length(Vector2 v) => Mathf.Sqrt(v.x * v.x + v.y * v.y);
+
+        private static Vector2 Along(List<Vector2> stops, float[] reach, float at)
+        {
+            int i = 1;
+            while (i < stops.Count - 1 && at > reach[i]) i++;
+            return Vector2.LerpUnclamped(stops[i - 1], stops[i], Mathf.Clamp01((at - reach[i - 1]) / Mathf.Max(1, reach[i] - reach[i - 1])));
+        }
+
+        private void Light(int index, Color c, bool last)
+        {
+            if (Ui.Fast) return;
+            int side = board.Size / 4;
+            bool corner = index % side == 0, upright = index / side % 2 == 0;
+            Vector2 size = new Vector2(corner || !upright ? Corner - 4 : TileWidth - 4, corner || upright ? Corner - 4 : TileWidth - 4);
+            Fading.Make(trail, "ui_tile", Centre(index), size, new Color(c.r, c.g, c.b, last ? .8f : .5f), last ? 1.1f : .55f, last ? 1.12f : 1, Vector2.zero);
+        }
+
+        /// <summary>Lifted off the board and dropped somewhere else: on the way to jail.</summary>
         public IEnumerator Jump(Player p, int to)
         {
-            var pawn = pawns[p];
+            var pawn = Pawn(p);
+            pawn.SetAsLastSibling();
             Vector2 a = pawn.anchoredPosition, b = Spot(p, to);
-            yield return Ui.Tween(.6f, Ui.InOut, k =>
+            yield return Ui.Tween(.7f, Ui.InOut, k =>
             {
                 pawn.anchoredPosition = Vector2.LerpUnclamped(a, b, k) + new Vector2(0, Mathf.Sin(k * Mathf.PI) * 120);
+                pawn.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(k * Mathf.PI * 2) * 14);
                 Look(pawn.anchoredPosition, zoom);
             });
+            pawn.localRotation = Quaternion.Euler(0, 0, 0);
             shownAt[p] = to;
+            Light(to, UITheme.Danger, true);
+            Sfx.Play("jail");
         }
 
         // ---- camera --------------------------------------------------------
@@ -207,7 +256,8 @@ namespace BankAlHazz.UI
         {
             zoom = z;
             focus = at;
-            float limit = Mathf.Max(0, (Size * z - Size) / 2);
+            // Close up, the camera may look a little past the edge, so the vehicle is not squeezed into it.
+            float limit = Mathf.Max(0, (Size * z - Size) / 2 + (z - 1) * 210);
             world.localScale = new Vector3(z, z, 1);
             world.anchoredPosition = new Vector2(Mathf.Clamp(-at.x * z, -limit, limit), Mathf.Clamp(-at.y * z, -limit, limit));
         }
@@ -219,7 +269,7 @@ namespace BankAlHazz.UI
             yield return Ui.Tween(.42f, Ui.InOut, k => Look(Vector2.LerpUnclamped(from, at, k), z0 + (z - z0) * k));
         }
 
-        public IEnumerator ZoomTo(Player p, float z) => Zoom(pawns[p].anchoredPosition, z);
+        public IEnumerator ZoomTo(Player p, float z) => Zoom(Pawn(p).anchoredPosition, z);
 
         // ---- dice ----------------------------------------------------------
 
@@ -234,7 +284,7 @@ namespace BankAlHazz.UI
             ShowDice(true);
             dice1.SetAsLastSibling();
             dice2.SetAsLastSibling();
-            Sfx.Play(Sfx.Dice);
+            Sfx.Play("dice");
             Vector2 end1 = new Vector2(-85, -20), end2 = new Vector2(85, -50), start = new Vector2(330, -330);
             yield return Ui.Tween(.9f, k => k, k =>
             {

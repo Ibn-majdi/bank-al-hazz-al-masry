@@ -21,6 +21,7 @@ namespace BankAlHazz.UI
             Close();
             layer = Ui.Fill(transform, "dialog");
             var dim = Ui.Fill(layer, "dim");
+            dim.sizeDelta = new Vector2(600, 600); // also behind the camera hole and the gesture bar
             var img = Ui.Paint(dim, "ui_glow", new Color(.05f, .09f, .2f, .6f));
             img.sprite = null; // plain colour
             if (onBackdrop != null) Ui.Clickable(img, onBackdrop, false);

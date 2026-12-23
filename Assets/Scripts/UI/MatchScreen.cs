@@ -411,7 +411,7 @@ namespace BankAlHazz.UI
             }
             if (!done) return true;
             News(what == 'h' || what == 't' ? "built_in" : what == 'x' ? "sold_in" : what == 'm' ? "mortgaged_it" : "freed_it", p, NameOf(city), p.Cash - before);
-            if (!Ui.Fast) Sfx.Play(Sfx.Coin);
+            Sfx.Play("coin");
             lastManaged = city;
             reopen = p == me;
             Sync();
@@ -481,7 +481,7 @@ namespace BankAlHazz.UI
             yield return GoTo(false);
             var winner = game.Winner ?? game.Players.OrderByDescending(p => p.NetWorth()).First();
             Sync();
-            Sfx.Play(Sfx.Win);
+            Sfx.Play("win");
             Panel("");
             room.Spotlight(winner);
             room.Happy(winner, "say_win");
@@ -496,6 +496,7 @@ namespace BankAlHazz.UI
             yield return GoTo(false);
             RefreshHud();
             room.StartTurn(p);
+            if (human) Sfx.Play("turn");
             string status = human ? Localization.Get("your_turn") : Localization.Format("turn_of", p.DisplayName);
             if (!human) { Panel(status); yield return Ui.Wait(.5f); }
 
@@ -561,6 +562,7 @@ namespace BankAlHazz.UI
             if (act.Choice == MatchAction.Buy && game.TryBuyCurrentProperty())
             {
                 News("bought", p, NameOf(city), -city.Price);
+                Sfx.Play("buy");
                 yield return GoTo(false);
                 yield return room.LookAtBank();
                 room.BankerSays("bank_sold");
@@ -596,7 +598,7 @@ namespace BankAlHazz.UI
                 if (step == 0 || !auction.PlaceBid(p, bid)) auction.Pass(p);
                 else
                 {
-                    if (!Ui.Fast) Sfx.Play(Sfx.Coin);
+                    Sfx.Play("coin");
                     // Everyone else is already out: the bid wins.
                     if (game.Players.Count(auction.IsBidding) == 1) auction.Close();
                 }
@@ -637,13 +639,14 @@ namespace BankAlHazz.UI
                         break;
                     case GameEventKind.Move:
                         yield return GoTo(true);
-                        yield return boardView.ZoomTo(e.Player, 1.7f);
+                        yield return boardView.ZoomTo(e.Player, 2);
                         yield return boardView.Walk(e.Player, e.To, e.Backwards);
                         yield return Ui.Wait(.35f);
                         yield return boardView.Zoom(Vector2.zero, 1);
                         break;
                     case GameEventKind.Card:
                         bool closed = false;
+                        Sfx.Play("card");
                         dialogs.ShowCard(e.IsChance, Localization.Pick(e.TextAr, e.TextEn), () => closed = true);
                         for (float t = 0; t < 3.2f && !closed && !Ui.Fast; t += Time.deltaTime) yield return null;
                         dialogs.Close();

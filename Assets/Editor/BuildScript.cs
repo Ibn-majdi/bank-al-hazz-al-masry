@@ -25,6 +25,7 @@ namespace BankAlHazz.EditorTools
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // whatever the image has
             PlayerSettings.Android.forceInternetPermission = true; // rooms with friends
+            PlayerSettings.Android.renderOutsideSafeArea = true; // no black bar beside the camera hole
             // One flat canvas: gamma keeps the approved art's colours exactly.
             PlayerSettings.colorSpace = ColorSpace.Gamma;
             // A flat 2D game gains nothing from Vulkan; OpenGL ES 3 runs on more phones.

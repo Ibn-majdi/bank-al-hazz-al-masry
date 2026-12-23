@@ -37,7 +37,7 @@ namespace UnityEngine
         public static float Min(float a, float b) => Math.Min(a, b); public static float Max(params float[] v) => v.Max();
         public static int Clamp(int v, int a, int b) => Math.Clamp(v, a, b); public static float Clamp(float v, float a, float b) => Math.Clamp(v, a, b);
         public static float Clamp01(float v) => Math.Clamp(v, 0, 1); public static float Abs(float v) => Math.Abs(v);
-        public static float Sin(float v) => MathF.Sin(v); public static float Cos(float v) => MathF.Cos(v); public static float Exp(float v) => MathF.Exp(v); public static float Pow(float a, float b) => MathF.Pow(a, b);
+        public static float Sin(float v) => MathF.Sin(v); public static float Cos(float v) => MathF.Cos(v); public static float Sqrt(float v) => MathF.Sqrt(v); public static float Exp(float v) => MathF.Exp(v); public static float Pow(float a, float b) => MathF.Pow(a, b);
         public static int RoundToInt(float v) => (int)Math.Round(v); public static int CeilToInt(float v) => (int)MathF.Ceiling(v);
         public static float MoveTowards(float a, float b, float d) => Math.Abs(b - a) <= d ? b : a + Math.Sign(b - a) * d;
     }
@@ -47,6 +47,7 @@ namespace UnityEngine
     [AttributeUsage(AttributeTargets.All)] public class SerializeField : Attribute { }
     [AttributeUsage(AttributeTargets.All)] public class HeaderAttribute : Attribute { public HeaderAttribute(string s) { } }
     [AttributeUsage(AttributeTargets.All)] public class TooltipAttribute : Attribute { public TooltipAttribute(string s) { } }
+    [AttributeUsage(AttributeTargets.All)] public class RequireComponent : Attribute { public RequireComponent(Type t) { } }
     public enum RuntimeInitializeLoadType { AfterSceneLoad }
     public class RuntimeInitializeOnLoadMethodAttribute : Attribute { public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType t) { } }
 
@@ -101,14 +102,15 @@ namespace UnityEngine
     {
         public static T Load<T>(string path) where T : Object
         {
+            if (typeof(T) == typeof(AudioClip)) return File.Exists($"{World.Repo}/Assets/Resources/{path}.wav") ? (T)(Object)new AudioClip() : null;
             if (!File.Exists($"{World.Repo}/Assets/Resources/{path}.{(typeof(T) == typeof(Font) ? "ttf" : "png")}")) return null;
             string n = path.Split('/').Last();
             if (typeof(T) == typeof(Font)) return (T)(Object)new Font { name = n };
             return (T)(Object)new Sprite { texture = new Texture(), name = n, border = n == "ui_pill" ? 56 : n == "ui_card" ? 32 : n == "ui_tile" ? 8 : n == "ui_shadow" ? 64 : 0 };
         }
     }
-    public class AudioClip : Object { public static AudioClip Create(string n, int len, int ch, int rate, bool stream) => new AudioClip(); public void SetData(float[] d, int o) { } }
-    public class AudioSource : Behaviour { public void PlayOneShot(AudioClip c) { } }
+    public class AudioClip : Object { }
+    public class AudioSource : Behaviour { public AudioClip clip; public float volume, pitch; public bool loop, isPlaying; public void Play() => isPlaying = true; public void Stop() => isPlaying = false; }
     public class AudioListener : Behaviour { }
     public enum CameraClearFlags { SolidColor }
     public class Camera : Behaviour { public static Camera main; public Camera() { main = this; } public CameraClearFlags clearFlags; public Color backgroundColor; }
@@ -217,9 +219,13 @@ namespace UnityEngine.EventSystems
 namespace UnityEngine.UI
 {
     public class Graphic : MonoBehaviour { public Color color = Color.white; public bool raycastTarget = true; public RectTransform rectTransform => (RectTransform)transform; }
+    public struct UIVertex { public Vector3 position; }
+    public class BaseMeshEffect : MonoBehaviour { public bool IsActive() => true; public virtual void ModifyMesh(VertexHelper vh) { } }
+    public class Shadow : BaseMeshEffect { public Color effectColor; public Vector2 effectDistance; }
     public class VertexHelper
     {
         public readonly List<(Vector3 p, float a, Vector2 uv)> verts = new(); public readonly List<int> tris = new();
+        public int currentVertCount => verts.Count; public void PopulateUIVertex(ref UIVertex v, int i) => v.position = verts[i].p; public void SetUIVertex(UIVertex v, int i) => verts[i] = (v.position, verts[i].a, verts[i].uv);
         public void Clear() { verts.Clear(); tris.Clear(); } public void AddVert(Vector3 p, Color c, Vector2 uv) => verts.Add((p, c.a, uv)); public void AddTriangle(int a, int b, int c) { tris.Add(a); tris.Add(b); tris.Add(c); }
     }
     public class MaskableGraphic : Graphic { public virtual Texture mainTexture => null; public void SetVerticesDirty() { } protected virtual void OnPopulateMesh(VertexHelper vh) { } }

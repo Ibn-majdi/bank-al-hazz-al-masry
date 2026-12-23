@@ -137,7 +137,7 @@ namespace BankAlHazz.UI
             var b = img.gameObject.AddComponent<Button>();
             b.transition = Selectable.Transition.None;
             b.targetGraphic = img;
-            b.onClick.AddListener(() => { Sfx.Play(Sfx.Tap); onClick(); });
+            b.onClick.AddListener(() => { Sfx.Play("tap"); onClick(); });
             if (animate) img.gameObject.AddComponent<PressScale>();
             return b;
         }
@@ -165,6 +165,25 @@ namespace BankAlHazz.UI
             Img(root, "ui_circle", 0, 2, size - 6, size - 6, UITheme.Surface);
             Img(root, icon, 0, 2, size * .6f, size * .6f);
             return Clickable(face, onClick);
+        }
+
+        /// <summary>The round logo with the game's name bent along its ribbon. w is the logo's width.</summary>
+        public static RectTransform Logo(Transform parent, float x, float y, float w, bool subtitle, float ax = .5f, float ay = .5f)
+        {
+            float k = w / 512; // the picture is 512 x 422
+            var root = Node(parent, "logo", x, y, w, 422 * k, ax, ay);
+            Img(root, "game_logo", 0, 0, w, 422 * k);
+            var title = Txt(root, Localization.Get("app_name"), 1.5f * k, -90 * k, 360 * k, 80 * k, (Dir > 0 ? 42 : 30) * k, Color.white, TextAnchor.MiddleCenter, true);
+            title.gameObject.AddComponent<ArcText>().Radius = 617 * k;
+            var shade = title.gameObject.AddComponent<Shadow>();
+            shade.effectColor = new Color(.04f, .13f, .4f, .75f);
+            shade.effectDistance = new Vector2(0, -2.5f * k);
+            if (!subtitle) return root;
+            float wide = (Dir > 0 ? 216 : 252) * k;
+            Img(root, "ui_pill", 0, -196 * k, wide + 12, 70 * k + 12, Color.white);
+            Img(root, "ui_pill", 0, -196 * k, wide, 70 * k, UITheme.Primary700);
+            Txt(root, Localization.Get("subtitle"), 0, -194 * k, wide - 30 * k, 70 * k, (Dir > 0 ? 42 : 32) * k, UITheme.Gold200, TextAnchor.MiddleCenter, true);
+            return root;
         }
 
         public static void Clear(Transform t)
@@ -214,48 +233,6 @@ namespace BankAlHazz.UI
             if (current == target) return;
             current = Mathf.MoveTowards(current, target, Time.deltaTime * .7f);
             transform.localScale = new Vector3(current, current, 1f);
-        }
-    }
-
-    /// <summary>Small synthesised sounds, so no audio files are needed yet.</summary>
-    public static class Sfx
-    {
-        public static AudioClip Tap, Hop, Coin, Dice, Win;
-        public static bool Muted;
-        private static AudioSource source;
-
-        public static void Init(AudioSource s)
-        {
-            source = s;
-            Tap = Make(.05f, t => Mathf.Sin(t * 5200f) * Mathf.Exp(-t * 90f) * .4f);
-            Hop = Make(.09f, t => Mathf.Sin(t * (2600f + t * 9000f)) * Mathf.Exp(-t * 45f) * .35f);
-            Coin = Make(.35f, t => (Mathf.Sin(t * 8300f) + Mathf.Sin(t * 12450f) * .6f) * Mathf.Exp(-t * 14f) * .22f);
-            var noise = new System.Random(3);
-            Dice = Make(.8f, t =>
-            {
-                float hit = (t * (9f - 5f * t)) % 1f;
-                return ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-hit * 26f) * (1f - t) * .5f;
-            });
-            Win = Make(1.1f, t =>
-            {
-                float note = t < .18f ? 523f : t < .36f ? 659f : t < .54f ? 784f : 1047f;
-                return Mathf.Sin(t * note * 6.2832f) * .28f * Mathf.Min(1f, (1.1f - t) * 3f);
-            });
-        }
-
-        private static AudioClip Make(float seconds, Func<float, float> wave)
-        {
-            const int rate = 22050;
-            var data = new float[(int)(seconds * rate)];
-            for (int i = 0; i < data.Length; i++) data[i] = wave(i / (float)rate);
-            var clip = AudioClip.Create("sfx", data.Length, 1, rate, false);
-            clip.SetData(data, 0);
-            return clip;
-        }
-
-        public static void Play(AudioClip clip)
-        {
-            if (!Muted && source != null && clip != null) source.PlayOneShot(clip);
         }
     }
 }

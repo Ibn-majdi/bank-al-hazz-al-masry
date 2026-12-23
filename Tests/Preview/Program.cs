@@ -33,14 +33,20 @@ object Field(string n) => typeof(MatchScreen).GetField(n, BindingFlags.NonPublic
 var boardView = (BoardView)Field("boardView"); var dialogs = (Dialogs)Field("dialogs");
 Transform Find(string name) => World.Active(World.Roots).LastOrDefault(t => t.gameObject.name == name);
 
-int frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
+int driven = 0, frame = 0, clicks = 0, rollFrames = 0, coins = 0, dialogFrames = 0, idle = 0; string dialogKind = "";
 for (; frame < 400000; frame++)
 {
     World.Frame();
     var top = Find("dialog"); bool asking = (bool)Field("choiceOpen");
     if (Find("die") != null) { if (++rollFrames == 9) Shot("04-dice"); if (rollFrames == 38) Shot("05-dice-result"); } else rollFrames = 0;
     if (World.Active(World.Roots).Count(t => t.gameObject.name is "icon_coin" && t.parent.gameObject.name == "room") > 3) { if (++coins == 12) Shot("08-paying"); } else coins = 0;
-    if (Find("world") != null && Math.Abs(Find("world").localScale.x - 1.7f) < .01) Shot("06-moving");
+    if (Find("world") != null && Math.Abs(Find("world").localScale.x - 2f) < .01) Shot("06-moving");
+    // DRIVE=<n>: save every second picture of the first n frames on the road, to look at the movement itself.
+    if (Environment.GetEnvironmentVariable("DRIVE") is string road && Find("world") != null && Find("world").localScale.x > 1.05f && Find("die") == null)
+    {
+        if (++driven % 2 == 0) Shot($"drive-{driven:0000}");
+        if (driven >= int.Parse(road)) { Save(); return; }
+    }
     dialogFrames = top != null ? dialogFrames + 1 : 0;
     if (dialogFrames == 20) dialogKind = Kind(top);
     if (dialogFrames == 20) Shot(dialogKind);
@@ -104,7 +110,7 @@ void Shot(string name)
                 var vh = new VertexHelper(); typeof(LiveFigure).GetMethod("OnPopulateMesh", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(live, new object[] { vh });
                 items.Add(new { m, w = size.x, h = size.y, clip, c = C(live.color, alpha), art = t.gameObject.name == "lids" ? "blink_" + t.parent.gameObject.name : t.gameObject.name, mesh = vh.verts.Select(v => new[] { v.p.x, -v.p.y, v.uv.x, 1 - v.uv.y, v.a / live.color.a }).ToList(), tris = vh.tris });
             }
-            if (txt is not null && alpha > .01f && txt.text != "") items.Add(new { m, w = size.x, h = size.y, clip, c = C(txt.color, alpha), text = txt.text, font = txt.font.name, size = txt.fontSize, align = txt.alignment.ToString() });
+            if (txt is not null && alpha > .01f && txt.text != "") items.Add(new { m, w = size.x, h = size.y, clip, c = C(txt.color, alpha), text = txt.text, font = txt.font.name, size = txt.fontSize, align = txt.alignment.ToString(), arc = t.gameObject.GetComponent<ArcText>()?.Radius ?? 0 });
         }
         foreach (var k in t.kids) Walk(k, m, alpha, clip);
     }
