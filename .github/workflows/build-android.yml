@@ -44,6 +44,28 @@ jobs:
             Library-Android-
 
       - name: Build with GameCI
+        id: build
+        continue-on-error: true
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ env.UNITY_EMAIL_CLEAN }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.6.10f1
+          targetPlatform: Android
+          # unity-builder@v4 asks Docker Hub for the "-3" image revision, but
+          # GameCI only published "-4" images for 6000.6.10f1, so the default
+          # tag 404s. Pin the tag that actually exists. Verified against the
+          # unityci/editor tag list on Docker Hub, 22 Dec 2026.
+          customImage: unityci/editor:ubuntu-6000.6.10f1-android-4
+          androidExportType: androidPackage
+          buildName: bank-al-hazz
+          buildMethod: BankAlHazz.EditorTools.BuildScript.Android
+          allowDirtyBuild: true
+
+      - name: Build again (Google's Maven server sometimes does not answer)
+        if: steps.build.outcome == 'failure'
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
@@ -67,4 +89,5 @@ jobs:
         with:
           name: bank-al-hazz-apk
           path: build/Android
+          if-no-files-found: error
           retention-days: 14
