@@ -176,6 +176,7 @@ namespace BankAlHazz
                 { "e_network", new LocalizedString("مفيش نت، أو الخدمة مش بترد", "No internet, or the service is not answering") },
                 { "e_not_found", new LocalizedString("مفيش روم بالكود ده", "No room has this code") },
                 { "e_full", new LocalizedString("الروم مليانة", "This room is full") },
+                { "e_already", new LocalizedString("انت جوه الروم ده فعلًا، دوس «ارجع لآخر روم»", "You are already in this room: use Return to my last room") },
                 { "e_started", new LocalizedString("الماتش بدأ من غيرك", "The match has already started") },
                 { "e_busy", new LocalizedString("محاولات كتير، استنى شوية", "Too many tries, wait a little") },
                 { "e_closed", new LocalizedString("الروم اتقفلت", "The room was closed") },

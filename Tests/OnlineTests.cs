@@ -137,7 +137,7 @@ namespace BankAlHazz.Tests
             Run(5);
             rooms.Remove(guest); // the app was closed
             Assert.False(host.IsAway(1));
-            Run(40);
+            Run(55);
             Assert.True(host.IsAway(1));
             RoomSession back = null;
             RoomSession.Return(cloud.Connect("g"), guest.LobbyId, (r, e) => back = r);
@@ -146,7 +146,7 @@ namespace BankAlHazz.Tests
             Assert.True(back.MatchWaiting);
             back.OpenMatch();
             Assert.Equal(30, Read(back).Count);
-            Run(12);
+            Run(18);
             Assert.False(host.IsAway(1));
         }
 
@@ -171,10 +171,10 @@ namespace BankAlHazz.Tests
         {
             var (host, guest) = Match();
             rooms.Remove(host);
-            Run(40);
+            Run(50);
             Assert.Equal("p_host_gone", guest.Problem);
             rooms.Add(host);
-            Run(12);
+            Run(18);
             Assert.Null(guest.Problem);
         }
 

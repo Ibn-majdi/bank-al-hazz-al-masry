@@ -25,8 +25,9 @@ namespace BankAlHazz
 
     public class LobbyReply
     {
-        /// <summary>Null when it worked, otherwise a text key: e_network, e_not_found, e_full, e_busy, e_other.</summary>
+        /// <summary>Null when it worked, otherwise a text key: e_network, e_not_found, e_full, e_already, e_busy, e_other.</summary>
         public string Error;
+        /// <summary>Null after an error, and when nothing changed since the version asked about.</summary>
         public LobbyState Lobby;
     }
 
@@ -39,7 +40,8 @@ namespace BankAlHazz
         string MyId { get; }
         void Create(int maxPlayers, Dictionary<string, string> data, Dictionary<string, string> mine, Action<LobbyReply> done);
         void Join(string code, Dictionary<string, string> mine, Action<LobbyReply> done);
-        void Get(string lobbyId, Action<LobbyReply> done);
+        /// <summary>The room, unless it is still at the version this phone knows (0 = knows nothing).</summary>
+        void Get(string lobbyId, int known, Action<LobbyReply> done);
         void Update(string lobbyId, Dictionary<string, string> data, Action<LobbyReply> done);
         void UpdateMe(string lobbyId, Dictionary<string, string> mine, Action<LobbyReply> done);
         void KeepAlive(string lobbyId);
@@ -56,14 +58,14 @@ namespace BankAlHazz
     {
         public const string Protocol = "1";
         private const int PageLength = 1800, MaxPages = 13;
-        private const float PollEvery = 1.2f, WriteEvery = 1.2f, AliveEvery = 8, KeepEvery = 12, AwayAfter = 28, HostGoneAfter = 24;
+        private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
+        private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry
 
         private readonly ILobbyService service;
         private LobbyState lobby;
-        private float clock, nextPoll, nextWrite, nextAlive, nextKeep, hostSeen;
+        private float clock, nextPoll, nextLobbyWrite, nextMyWrite, nextAlive, nextKeep;
         private bool polling, writing, left;
         private int alive, failures;
-        private string hostBeat = "";
         private Dictionary<string, string> forLobby = new Dictionary<string, string>(), forMe = new Dictionary<string, string>();
 
         private class Sign { public string Beat; public float At; }
@@ -83,7 +85,7 @@ namespace BankAlHazz
 
         public static void Create(ILobbyService s, string name, string avatar, Action<RoomSession, string> done)
         {
-            var data = new Dictionary<string, string> { { "v", Protocol }, { "size", "40" }, { "minutes", "60" }, { "ai", "0" }, { "m", "0" }, { "plan", "" }, { "h", "0" } };
+            var data = new Dictionary<string, string> { { "v", Protocol }, { "size", "40" }, { "minutes", "60" }, { "ai", "0" }, { "m", "0" }, { "plan", "" } };
             s.Create(GameConfig.MaxPlayingSeats, data, Card(name, avatar), Entered(s, done));
         }
 
@@ -91,7 +93,7 @@ namespace BankAlHazz
             s.Join(CleanCode(code), Card(name, avatar), Entered(s, done));
 
         /// <summary>Back into a room this phone was in before the app closed.</summary>
-        public static void Return(ILobbyService s, string lobbyId, Action<RoomSession, string> done) => s.Get(lobbyId, Entered(s, done));
+        public static void Return(ILobbyService s, string lobbyId, Action<RoomSession, string> done) => s.Get(lobbyId, 0, Entered(s, done));
 
         private static Action<LobbyReply> Entered(ILobbyService s, Action<RoomSession, string> done) => reply =>
         {
@@ -183,26 +185,26 @@ namespace BankAlHazz
             {
                 nextAlive = clock + AliveEvery;
                 forMe["t"] = (++alive).ToString();
-                if (IsHost) forLobby["h"] = (Number("h", 0) + 1).ToString();
             }
             if (IsHost && clock >= nextKeep) { nextKeep = clock + KeepEvery; service.KeepAlive(lobby.Id); }
-            if (!writing && !polling && clock >= nextWrite && (forLobby.Count > 0 || forMe.Count > 0)) Send();
-            else if (!polling && !writing && clock >= nextPoll) Poll();
+            if (writing || polling) return;
+            if (!IsHost) forLobby.Clear();
+            if (forLobby.Count > 0 && clock >= nextLobbyWrite) Send(true);
+            else if (forMe.Count > 0 && clock >= nextMyWrite) Send(false);
+            else if (clock >= nextPoll) Poll();
         }
 
         private void Poll()
         {
             polling = true;
-            service.Get(lobby.Id, reply => { polling = false; nextPoll = clock + PollEvery * Backoff; Received(reply); });
+            service.Get(lobby.Id, lobby.Version, reply => { polling = false; nextPoll = clock + PollEvery * Backoff; Received(reply); });
         }
 
         private float Backoff => 1 + Math.Min(failures, 5);
 
-        private void Send()
+        private void Send(bool toLobby)
         {
             writing = true;
-            if (!IsHost) forLobby.Clear();
-            bool toLobby = forLobby.Count > 0;
             var sent = toLobby ? forLobby : forMe;
             if (toLobby) forLobby = new Dictionary<string, string>(); else forMe = new Dictionary<string, string>();
             Action<LobbyReply> done = reply =>
@@ -214,8 +216,8 @@ namespace BankAlHazz
                     var waiting = toLobby ? forLobby : forMe;
                     foreach (var pair in sent) if (!waiting.ContainsKey(pair.Key)) waiting[pair.Key] = pair.Value;
                 }
-                nextWrite = clock + (reply.Error == null && (forLobby.Count > 0 || forMe.Count > 0) ? .35f : WriteEvery * Backoff);
                 Received(reply);
+                if (toLobby) nextLobbyWrite = clock + WriteEvery * Backoff; else nextMyWrite = clock + WriteEvery * Backoff;
             };
             if (toLobby) service.Update(lobby.Id, sent, done); else service.UpdateMe(lobby.Id, sent, done);
         }
@@ -239,8 +241,6 @@ namespace BankAlHazz
                 if (!signs.TryGetValue(m.Id, out s)) signs[m.Id] = s = new Sign { Beat = m["t"], At = clock };
                 if (s.Beat != m["t"]) { s.Beat = m["t"]; s.At = clock; }
             }
-            string beat = state.HostId + state["h"];
-            if (beat != hostBeat) { hostBeat = beat; hostSeen = clock; }
 
             if (IsHost)
             {
@@ -295,8 +295,14 @@ namespace BankAlHazz
         {
             var plan = Plan.Seats[seat];
             if (plan.IsAI || plan.Id == MyId) return false;
+            return lobby.Member(plan.Id) == null || Silent(plan.Id) > AwayAfter;
+        }
+
+        /// <summary>Seconds since this phone last heard from a player.</summary>
+        private float Silent(string id)
+        {
             Sign s;
-            return lobby.Member(plan.Id) == null || signs.TryGetValue(plan.Id, out s) && clock - s.At > AwayAfter;
+            return signs.TryGetValue(id, out s) ? clock - s.At : 0;
         }
 
         public bool TryNext(out MatchAction action)
@@ -334,7 +340,7 @@ namespace BankAlHazz
             return true;
         }
 
-        public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : !IsHost && clock - hostSeen > HostGoneAfter ? "p_host_gone" : null;
+        public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : !IsHost && Silent(lobby.HostId) > HostGoneAfter ? "p_host_gone" : null;
 
         /// <summary>For good. If the host leaves, the service picks another one.</summary>
         public void Leave()

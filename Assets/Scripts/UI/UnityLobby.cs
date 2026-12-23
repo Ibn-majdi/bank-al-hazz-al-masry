@@ -43,7 +43,7 @@ namespace BankAlHazz.UI
         public void Join(string code, Dictionary<string, string> mine, Action<LobbyReply> done) =>
             Send("POST", "joinbycode", () => new Dictionary<string, object> { { "lobbyCode", code }, { "player", Me(mine) } }, done);
 
-        public void Get(string lobbyId, Action<LobbyReply> done) => Send("GET", lobbyId, null, done);
+        public void Get(string lobbyId, int known, Action<LobbyReply> done) => Send("GET", lobbyId, null, done, known);
 
         public void Update(string lobbyId, Dictionary<string, string> data, Action<LobbyReply> done) =>
             Send("POST", lobbyId, () => new Dictionary<string, object> { { "data", Pack(data) } }, done);
@@ -51,7 +51,7 @@ namespace BankAlHazz.UI
         public void UpdateMe(string lobbyId, Dictionary<string, string> mine, Action<LobbyReply> done) =>
             Send("POST", lobbyId + "/players/" + MyId, () => new Dictionary<string, object> { { "data", Pack(mine) } }, done);
 
-        public void KeepAlive(string lobbyId) => Send("POST", lobbyId + "/heartbeat", null, r => { });
+        public void KeepAlive(string lobbyId) => Send("POST", lobbyId + "/heartbeat", () => new Dictionary<string, object>(), r => { });
 
         public void Leave(string lobbyId) => Send("DELETE", lobbyId + "/players/" + MyId, null, r => { });
 
@@ -60,7 +60,7 @@ namespace BankAlHazz.UI
         private static Dictionary<string, object> Pack(Dictionary<string, string> data)
         {
             var packed = new Dictionary<string, object>();
-            foreach (var pair in data) packed[pair.Key] = new Dictionary<string, object> { { "value", pair.Value }, { "visibility", "Member" } };
+            foreach (var pair in data) packed[pair.Key] = new Dictionary<string, object> { { "value", pair.Value }, { "visibility", "member" } };
             return packed;
         }
 
@@ -87,9 +87,10 @@ namespace BankAlHazz.UI
 
         // ---- requests ---------------------------------------------------------------
 
-        private void Send(string method, string path, Func<object> body, Action<LobbyReply> done) => runner.StartCoroutine(Run(method, path, body, done));
+        private void Send(string method, string path, Func<object> body, Action<LobbyReply> done, int known = 0) =>
+            runner.StartCoroutine(Run(method, path, body, done, known));
 
-        private IEnumerator Run(string method, string path, Func<object> body, Action<LobbyReply> done)
+        private IEnumerator Run(string method, string path, Func<object> body, Action<LobbyReply> done, int known)
         {
             if (token == null || Time.realtimeSinceStartup > tokenUntil) yield return SignIn();
             if (token == null) { done(new LobbyReply { Error = "e_network" }); yield break; }
@@ -97,22 +98,31 @@ namespace BankAlHazz.UI
             using (var request = Request(method, Rooms + path, body == null ? null : MiniJson.Write(body())))
             {
                 request.SetRequestHeader("Authorization", "Bearer " + token);
+                if (known > 0) request.SetRequestHeader("If-None-Match", known.ToString()); // 304 when nothing changed
                 yield return request.SendWebRequest();
                 object json = MiniJson.Parse(request.downloadHandler.text);
-                string error = ErrorOf(request.responseCode, json);
+                string error = ErrorOf(method, path, request.responseCode, json);
                 if (request.responseCode == 401) token = null; // sign in again next time
                 done(new LobbyReply { Error = error, Lobby = error == null ? Read(json) : null });
             }
         }
 
-        private static string ErrorOf(long status, object json)
+        /// <summary>The statuses are in the service's reference: docs.unity.com/en-us/oas-lobby/1.0.0</summary>
+        public static string ErrorOf(string method, string path, long status, object json)
         {
-            if (status >= 200 && status < 300) return null;
+            if (status >= 200 && status < 300 || status == 304) return null;
             if (status == 0 || status >= 500 || status == 401) return "e_network";
             if (status == 429) return "e_busy";
-            if (status == 404 || status == 403) return "e_not_found";
-            string detail = (MiniJson.At(json, "detail") as string ?? "").ToLowerInvariant();
-            return detail.Contains("full") ? "e_full" : detail.Contains("not found") ? "e_not_found" : "e_other";
+            // a private room is hidden from those outside it; writing it is refused to all but the host
+            if (status == 404 || status == 403 && method == "GET") return "e_not_found";
+            string words = ((MiniJson.At(json, "title") as string ?? "") + " " + (MiniJson.At(json, "detail") as string ?? "")).ToLowerInvariant();
+            if (path == "joinbycode")
+            {
+                if (words.Contains("already")) return "e_already";
+                if (status == 409) return "e_full";
+                if (status == 400) return "e_not_found"; // not the shape of a code
+            }
+            return "e_other";
         }
 
         private static UnityWebRequest Request(string method, string url, string body)
@@ -137,7 +147,7 @@ namespace BankAlHazz.UI
                 {
                     request.SetRequestHeader("ProjectId", OnlineConfig.ProjectId);
                     yield return request.SendWebRequest();
-                    if (request.responseCode == 0 || request.responseCode >= 500) yield break; // no connection: keep the saved player
+                    if (request.responseCode == 0 || request.responseCode == 429 || request.responseCode >= 500) yield break; // not a refusal: keep the saved player
                     object json = MiniJson.Parse(request.downloadHandler.text);
                     token = MiniJson.At(json, "idToken") as string;
                     if (token == null) continue;

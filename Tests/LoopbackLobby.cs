@@ -81,14 +81,15 @@ public class LoopbackCloud
         {
             var r = cloud.rooms.Values.FirstOrDefault(x => x.Code == code);
             if (r == null) return new LobbyReply { Error = "e_not_found" };
+            if (r.Member(MyId) != null) return new LobbyReply { Error = "e_already" };
             if (r.Members.Count >= 4) return new LobbyReply { Error = "e_full" };
             r.Members.Add(new LobbyMember { Id = MyId, Data = new Dictionary<string, string>(mine) });
             r.Version++;
             return new LobbyReply { Lobby = r };
         }, done);
 
-        public void Get(string id, Action<LobbyReply> done) => Ask(() =>
-            cloud.rooms.TryGetValue(id, out var r) && r.Member(MyId) != null ? new LobbyReply { Lobby = r } : new LobbyReply { Error = "e_not_found" }, done);
+        public void Get(string id, int known, Action<LobbyReply> done) => Ask(() =>
+            cloud.rooms.TryGetValue(id, out var r) && r.Member(MyId) != null ? new LobbyReply { Lobby = r.Version == known ? null : r } : new LobbyReply { Error = "e_not_found" }, done);
 
         public void Update(string id, Dictionary<string, string> data, Action<LobbyReply> done)
         {
