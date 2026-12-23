@@ -1,11 +1,11 @@
 #!/bin/bash
-# Runs inside .github/workflows/device-check.yml. Taps match the layout on a 2340x1080 display.
+# Runs inside .github/workflows/device-check.yml. Taps are worked out from the size of the display.
 APK=$(find apk -name '*.apk' | head -1); APP=com.ibnmajdi.bankalhazz; mkdir -p shots
 ls -la "$APK"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
 "$AAPT" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell wm size 1080x2340; adb shell wm density 420
+adb shell wm size; adb shell wm density
 adb install -r "$APK" || exit 1
 # A phone with a camera hole, like most: the picture must go behind it.
 "$AAPT" dump xmltree "$APK" --file AndroidManifest.xml | grep -iE "activity|theme|cutout|aspect|orientation|meta-data|name\(" | cut -c1-170 | head -60
@@ -49,14 +49,16 @@ b=re.findall(r'class=\"android.widget.Button\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d
 x,y,X,Y=map(int,b[-1]);print((x+X)//2,(y+Y)//2)"); sleep 30
 fi
 shot 1-menu
+W=$(python3 -c "from PIL import Image;print(Image.open('shots/1-menu.png').width)"); H=1080; C=$((W/2+30))
+SIDE=$((W/4)); [ $SIDE -lt 475 ] && SIDE=475; [ $SIDE -gt 560 ] && SIDE=560
 adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8
-tap 856 916; sleep 12; shot 2-table           # start
-tap 2111 1004; sleep 3; shot 3-dice           # roll
+tap $((C-SIDE+176)) 916; sleep 12; shot 2-table           # start
+tap $((W-229)) 1004; sleep 3; shot 3-dice           # roll
 sleep 9; shot 4-landed
-tap 1698 460; sleep 4; shot 5-paying          # buy, if offered
-sleep 8; tap 1200 1015; sleep 2; shot 6-news  # everything that happened
-tap 1200 600; sleep 2
-tap 2111 1004; sleep 20; shot 7-computer      # end turn
+tap $((C+465)) 460; sleep 4; shot 5-paying          # buy, if offered
+sleep 8; tap $((C-150)) 1015; sleep 2; shot 6-news  # everything that happened
+tap $C 600; sleep 2
+tap $((W-229)) 1004; sleep 20; shot 7-computer      # end turn
 echo "alive: $(adb shell pidof $APP)"
 adb logcat -d | grep -E " Unity |OpenGL|GLES|eglCreate|AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
 if ! adb shell pidof $APP >/dev/null; then
