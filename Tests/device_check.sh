@@ -41,6 +41,14 @@ for again in 1 2 3; do
   adb shell pidof $APP >/dev/null && break
   echo "closed while opening, try $again"; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 36
 done
+# The emulator's slow launcher can put "isn't responding" over the game: press Wait.
+for again in 1 2 3 4; do
+  adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml | grep -q "responding" || break
+  tap $(adb shell cat /sdcard/u.xml | python3 -c "
+import re,sys
+b=re.findall(r'class=\"android.widget.Button\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',sys.stdin.read())
+x,y,X,Y=map(int,b[-1]);print((x+X)//2,(y+Y)//2)"); echo "pressed Wait on a system message"; sleep 8
+done
 shot 0-first
 if adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml | grep -q "hardware requirements"; then
   # Unity's emulator warning: press its last button

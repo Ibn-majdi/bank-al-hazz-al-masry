@@ -15,6 +15,7 @@ namespace BankAlHazz.UI
         private string playerName, code = "", problem, typing;
         private bool busy;
         private TouchScreenKeyboard keyboard;
+        private float sinceClosed;
         private string drawn = "";
         private float copiedLeft, width;
         private RectTransform first, second; // the two halves, on the reading side and across from it
@@ -133,6 +134,7 @@ namespace BankAlHazz.UI
         {
             typing = what;
             problem = null;
+            sinceClosed = 0;
             keyboard = TouchScreenKeyboard.Open(what == "name" ? playerName : code,
                 what == "name" ? TouchScreenKeyboardType.Default : TouchScreenKeyboardType.ASCIICapable, false, false, false, false, "", what == "name" ? PlayerName.MaxLength : 8);
         }
@@ -141,7 +143,9 @@ namespace BankAlHazz.UI
         {
             string text = typing == "name" ? PlayerName.Clean(keyboard.text) : RoomSession.CleanCode(keyboard.text);
             bool open = keyboard.status == TouchScreenKeyboard.Status.Visible;
-            if (!open) keyboard = null;
+            // The last letter can arrive just after the keyboard closes.
+            sinceClosed = open ? 0 : sinceClosed + Time.deltaTime;
+            if (sinceClosed > 1) keyboard = null;
             if (text == (typing == "name" ? playerName : code)) return;
             if (typing == "name") { playerName = text; PlayerPrefs.SetString(NameKey, text); PlayerPrefs.Save(); }
             else code = text;

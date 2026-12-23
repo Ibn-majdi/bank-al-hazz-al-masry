@@ -15,7 +15,7 @@ on:
       api:
         description: Android API level (each has its own ARM translator)
         required: false
-        default: '34'
+        default: '36'
       starts:
         description: Open the game this many times instead of playing, and count the crashes
         default: "0"
