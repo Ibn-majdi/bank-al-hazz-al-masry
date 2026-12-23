@@ -5,6 +5,7 @@ ls -la "$APK"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
 "$AAPT" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1 # a slow launcher must not cover the game
 adb shell wm size; adb shell wm density
 adb install -r "$APK" || exit 1
 # A phone with a camera hole, like most: the picture must go behind it.

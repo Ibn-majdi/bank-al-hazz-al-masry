@@ -143,7 +143,13 @@ namespace BankAlHazz.UI
             Rect safe = Screen.safeArea;
             if (safe.x != fitted.x || safe.y != fitted.y || safe.height != fitted.height || safe.width != fitted.width) FitScreen();
             Room?.Tick(Time.deltaTime);
+            // A message from the system can bring the clock and battery back over the game.
+            if ((untilTidy -= Time.deltaTime) > 0) return;
+            untilTidy = 2;
+            if (!TouchScreenKeyboard.visible) Device.FullScreen();
         }
+
+        private float untilTidy;
 
         private T Open<T>(string screenName) where T : MonoBehaviour
         {

@@ -25,7 +25,8 @@ namespace BankAlHazz.EditorTools
             PlayerSettings.allowedAutorotateToPortrait = PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Phones are ARM64. An x86_64 build is only for the emulator of device-check.yml.
+            PlayerSettings.Android.targetArchitectures = Argument("-arch") == "x86_64" ? AndroidArchitecture.X86_64 : AndroidArchitecture.ARM64;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // whatever the image has
             PlayerSettings.Android.forceInternetPermission = true; // rooms with friends
             PlayerSettings.Android.renderOutsideSafeArea = true; // no black bar beside the camera hole

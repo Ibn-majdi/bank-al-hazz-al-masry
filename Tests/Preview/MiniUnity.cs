@@ -120,6 +120,7 @@ namespace UnityEngine
     public class TouchScreenKeyboard
     {
         public enum Status { Visible, Done } public Status status = Status.Done; public string text; public static string Typed = "منى";
+        public static bool visible => false;
         public static TouchScreenKeyboard Open(string t, TouchScreenKeyboardType k, bool a, bool b, bool c, bool d, string e, int n) => new TouchScreenKeyboard { text = Typed };
     }
     public static class PlayerPrefs
