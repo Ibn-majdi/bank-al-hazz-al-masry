@@ -20,7 +20,10 @@ print('SHOT-BEGIN $1');[print('S:'+s[k:k+4000]) for k in range(0,len(s),4000)];p
 }
 tap() { adb shell input tap $1 $2; }
 sleep 40; shot 0-first
-tap 775 1240; sleep 40; shot 1-menu            # "Continue" on Unity's emulator warning
+if adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1 && adb shell cat /sdcard/u.xml | grep -q "hardware requirements"; then
+  tap 775 1240; sleep 30                        # "Continue" on Unity's emulator warning
+fi
+shot 1-menu
 tap 710 1720; sleep 12; shot 2-table          # start
 tap 540 1657; sleep 3; shot 3-dice            # roll
 sleep 9; shot 4-landed
@@ -28,5 +31,5 @@ tap 760 1390; sleep 4; shot 5-paying          # buy, if offered
 sleep 10; shot 6-after
 tap 540 1657; sleep 25; shot 7-computer       # end turn
 echo "alive: $(adb shell pidof $APP)"
-adb logcat -d | grep -E " Unity |AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
+adb logcat -d | grep -E " Unity |OpenGL|GLES|eglCreate|AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
 adb shell pidof $APP >/dev/null

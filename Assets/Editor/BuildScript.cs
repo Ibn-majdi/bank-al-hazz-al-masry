@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace BankAlHazz.EditorTools
 {
@@ -25,6 +26,9 @@ namespace BankAlHazz.EditorTools
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // whatever the image has
             // One flat canvas: gamma keeps the approved art's colours exactly.
             PlayerSettings.colorSpace = ColorSpace.Gamma;
+            // A flat 2D game gains nothing from Vulkan; OpenGL ES 3 runs on more phones.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.Android, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.OpenGLES3, GraphicsDeviceType.Vulkan });
             SetIcons(android);
             EditorUserBuildSettings.buildAppBundle = path.EndsWith(".aab");
 
