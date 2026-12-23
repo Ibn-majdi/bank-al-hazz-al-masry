@@ -19,7 +19,8 @@ s=base64.b64encode(b.getvalue()).decode()
 print('SHOT-BEGIN $1');[print('S:'+s[k:k+4000]) for k in range(0,len(s),4000)];print('SHOT-END')"
 }
 tap() { adb shell input tap $1 $2; }
-sleep 45; shot 1-menu
+sleep 40; shot 0-first
+tap 775 1240; sleep 40; shot 1-menu            # "Continue" on Unity's emulator warning
 tap 710 1720; sleep 12; shot 2-table          # start
 tap 540 1657; sleep 3; shot 3-dice            # roll
 sleep 9; shot 4-landed

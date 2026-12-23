@@ -25,8 +25,7 @@ namespace BankAlHazz.EditorTools
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto; // whatever the image has
             // One flat canvas: gamma keeps the approved art's colours exactly.
             PlayerSettings.colorSpace = ColorSpace.Gamma;
-            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Resources/Art/app_icon.png");
-            if (icon != null) PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
+            SetIcons(android);
             EditorUserBuildSettings.buildAppBundle = path.EndsWith(".aab");
 
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
@@ -37,7 +36,25 @@ namespace BankAlHazz.EditorTools
                 options = BuildOptions.None
             });
             Debug.Log($"Build {report.summary.result}: {report.summary.totalSize / 1048576} MB, {report.summary.totalErrors} errors");
+            foreach (var step in report.steps)
+                foreach (var m in step.messages)
+                    if (m.type == LogType.Error || m.type == LogType.Exception) Debug.Log($"BUILD-ERROR [{step.name}] {m.content}");
             EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
+        /// <summary>Two-layer (adaptive) icons plus the flat ones older phones use.</summary>
+        private static void SetIcons(NamedBuildTarget target)
+        {
+            Texture2D Load(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Icons/" + name + ".png");
+            Texture2D flat = Load("icon_flat"), back = Load("icon_background"), front = Load("icon_foreground");
+            foreach (var kind in PlayerSettings.GetSupportedIconKinds(target))
+            {
+                var icons = PlayerSettings.GetPlatformIcons(target, kind);
+                foreach (var icon in icons)
+                    if (icon.maxLayerCount > 1) icon.SetTextures(back, front);
+                    else icon.SetTexture(flat);
+                PlayerSettings.SetPlatformIcons(target, kind, icons);
+            }
         }
 
         private static string Argument(string name)

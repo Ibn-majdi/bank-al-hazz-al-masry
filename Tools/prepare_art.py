@@ -106,7 +106,13 @@ def open_frame():
 def app_icon():
     bg = Image.new("RGBA", (512, 512), (26, 63, 160, 255))
     logo = Image.open(f"{OUT}/game_logo.png"); logo.thumbnail((430, 430), Image.LANCZOS)
-    bg.alpha_composite(logo, ((512 - logo.width) // 2, (512 - logo.height) // 2)); save(bg, "app_icon")
+    bg.alpha_composite(logo, ((512 - logo.width) // 2, (512 - logo.height) // 2))
+    # Adaptive icon: phones crop the outer third of the front layer.
+    front = Image.new("RGBA", (512, 512)); logo.thumbnail((300, 300), Image.LANCZOS)
+    front.alpha_composite(logo, ((512 - logo.width) // 2, (512 - logo.height) // 2))
+    out = f"{OUT}/../../Icons"; os.makedirs(out, exist_ok=True)
+    bg.save(f"{out}/icon_flat.png"); front.save(f"{out}/icon_foreground.png")
+    Image.new("RGBA", (512, 512), (26, 63, 160, 255)).save(f"{out}/icon_background.png")
 
 
 def shapes():
