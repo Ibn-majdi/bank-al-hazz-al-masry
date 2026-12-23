@@ -3,7 +3,7 @@
 APK=$(find apk -name '*.apk' | head -1); APP=com.ibnmajdi.bankalhazz; mkdir -p shots
 ls -la "$APK"
 AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
-"$AAPT" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
+"$AAPT" dump badging "$APK" | grep -iE "^package|sdkVersion|targetSdk|permission|application-label:|native-code"
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1 # a slow launcher must not cover the game
 adb shell wm size; adb shell wm density
