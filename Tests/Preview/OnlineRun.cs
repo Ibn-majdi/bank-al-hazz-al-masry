@@ -96,8 +96,8 @@ static class OnlineRun
             Frame();
             if (frame == 50 && story != "badnet")
             {
-                // the third phone, or the second, mutes somebody and changes its mind
-                var quiet = phones[System.Math.Min(2, phones.Count - 1)];
+                // the last phone, which the pictures show, mutes somebody and changes its mind
+                var quiet = phones[phones.Count - 1];
                 void Do(string m) => typeof(MatchScreen).GetMethod(m, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(quiet.Screen, null);
                 var silenced = (HashSet<Player>)typeof(MatchScreen).GetField("mutedPlayers", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(quiet.Screen);
                 void Tap() => World.Active(new[] { quiet.Find("phrase-box") }).First(t => t.gameObject.name == "mute").gameObject.GetComponent<Button>().onClick.go();
