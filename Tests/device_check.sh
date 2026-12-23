@@ -32,4 +32,10 @@ sleep 10; shot 6-after
 tap 540 1657; sleep 25; shot 7-computer       # end turn
 echo "alive: $(adb shell pidof $APP)"
 adb logcat -d | grep -E " Unity |OpenGL|GLES|eglCreate|AndroidRuntime|FATAL|DEBUG  *:|libc  *: Fatal" | cut -c1-260 | head -120
-adb shell pidof $APP >/dev/null
+if ! adb shell pidof $APP >/dev/null; then
+  echo "=== the game closed: everything the phone wrote around it"
+  PID=$(adb logcat -d | grep -E " Unity +: Context Type" | tail -1 | awk '{print $3}')
+  adb logcat -d | grep -E " $PID |bankalhazz|tombstone|ndk_translation|berberis|lowmemorykiller" | cut -c1-300 | tail -150
+  echo "=== crash buffer"; adb logcat -b crash -d | cut -c1-300 | tail -80
+  exit 1
+fi

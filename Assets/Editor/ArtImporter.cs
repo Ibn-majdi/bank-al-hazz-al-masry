@@ -7,6 +7,18 @@ namespace BankAlHazz.EditorTools
     /// <summary>Import settings for Assets/Resources/Art, so nobody sets them by hand.</summary>
     public class ArtImporter : AssetPostprocessor
     {
+        /// <summary>Short sounds stay uncompressed: they start at once, and all of them together are under 2 MB.</summary>
+        private void OnPreprocessAudio()
+        {
+            if (!assetPath.StartsWith("Assets/Resources/Audio/")) return;
+            var a = (AudioImporter)assetImporter;
+            var s = a.defaultSampleSettings;
+            s.loadType = AudioClipLoadType.DecompressOnLoad;
+            s.compressionFormat = AudioCompressionFormat.PCM;
+            s.preloadAudioData = true;
+            a.defaultSampleSettings = s;
+        }
+
         private void OnPreprocessTexture()
         {
             if (!assetPath.StartsWith("Assets/Resources/Art/")) return;
