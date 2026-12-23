@@ -56,8 +56,9 @@ if [ -n "$ONLINE" ]; then
   # A real room on the real service: the phone joins a script's room, becomes its
   # host when the script leaves, and plays a match with the script as a guest.
   # If the game closes, say why, open it again and return to the room.
+  adb shell settings put secure show_ime_with_hard_keyboard 0
   closes=0; half=$((C-SIDE))
-  write() { adb shell pidof $APP >/dev/null || return; adb shell input text "$1"; sleep 2; adb shell input keyevent 66; sleep 3; }
+  write() { adb shell pidof $APP >/dev/null || return; adb shell input keycombination 113 29; adb shell input text "$1"; sleep 2; adb shell input keyevent 66; sleep 3; }
   alive() {
     adb shell pidof $APP >/dev/null && return 0
     closes=$((closes+1)); echo "=== CLOSED $closes, before: $1"

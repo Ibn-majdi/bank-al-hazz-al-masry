@@ -5,10 +5,6 @@ name: Build Android APK
 # See SETUP.md. The APK is uploaded as the "bank-al-hazz-apk" artifact.
 on:
   workflow_dispatch:
-    inputs:
-      arch:
-        description: x86_64 makes a build for the emulator only, not for phones
-        required: false
 
 jobs:
   build:
@@ -67,7 +63,6 @@ jobs:
           buildName: bank-al-hazz
           buildMethod: BankAlHazz.EditorTools.BuildScript.Android
           allowDirtyBuild: true
-          customParameters: ${{ inputs.arch && format('-arch {0}', inputs.arch) || '' }}
 
       - name: Build again (Google's Maven server sometimes does not answer)
         if: steps.build.outcome == 'failure'
@@ -88,12 +83,11 @@ jobs:
           buildName: bank-al-hazz
           buildMethod: BankAlHazz.EditorTools.BuildScript.Android
           allowDirtyBuild: true
-          customParameters: ${{ inputs.arch && format('-arch {0}', inputs.arch) || '' }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.arch && 'emulator-only-apk' || 'bank-al-hazz-apk' }}
+          name: bank-al-hazz-apk
           path: build/Android
           if-no-files-found: error
           retention-days: 14

@@ -12,6 +12,10 @@ on:
       online:
         description: Play an online match against Tests/online_player.py instead (yes)
         required: false
+      api:
+        description: Android API level (each has its own ARM translator)
+        required: false
+        default: '34'
       starts:
         description: Open the game this many times instead of playing, and count the crashes
         default: "0"
@@ -34,8 +38,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: '*-apk'
-          merge-multiple: true
+          name: bank-al-hazz-apk
           path: apk
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
@@ -50,7 +53,7 @@ jobs:
           python3 -m pip install --quiet --break-system-packages pillow
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ inputs.api }}
           target: google_apis
           profile: pixel_7 # a long display, 1080 x 2400
           arch: x86_64
