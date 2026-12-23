@@ -334,13 +334,17 @@ namespace BankAlHazz.UI
             Ui.Txt(parent, item.Amount, x, y + 1, w - 10, h, h * .56f, Color.white, TextAnchor.MiddleCenter, true);
         }
 
-        // ---- ready phrases ---------------------------------------------------------------
+        // ---- chat -------------------------------------------------------------------------
 
-        private const float ChatEvery = 2.5f; // seconds between two phrases of one player
-        private float chatWait, bubbleLeft, answerIn;
-        private int answer;
+        private const float ChatEvery = 2.5f; // seconds between two lines of one player
+        private const int LogLines = 4;
+        private float chatWait, bubbleLeft, answerIn, sinceTyped;
+        private string answer;
         private Player answering;
-        private RectTransform bubble;
+        private RectTransform bubble, log;
+        private TouchScreenKeyboard keyboard;
+        private readonly HashSet<Player> mutedPlayers = new HashSet<Player>(); // on this phone, for this match
+        private readonly List<KeyValuePair<Player, string>> lines = new List<KeyValuePair<Player, string>>();
 
         private void OpenPhrases()
         {
@@ -349,64 +353,126 @@ namespace BankAlHazz.UI
             var back = Ui.Paint(Ui.Bleed(phrases, "shade"), "ui_glow", new Color(.05f, .09f, .2f, .45f));
             back.sprite = null;
             Ui.Clickable(back, ClosePhrases, false);
-            var box = Ui.Node(phrases, "phrase-box", 0, 0, 1200, 640);
-            Ui.Card(box, 0, 0, 1200, 640);
-            Ui.Txt(box, Localization.Get("chat"), 0, 256, 700, 70, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
-            Ui.Btn(box, Localization.Get("close"), -460 * Ui.Dir, 256, 220, 80, UITheme.SurfaceAlt, ClosePhrases, null, .5f, .5f, UITheme.Primary700);
+            var box = Ui.Node(phrases, "phrase-box", 0, 0, 1240, 1000);
+            Ui.Card(box, 0, 0, 1240, 1000);
+            int d = Ui.Dir;
+            var people = seats.Where(p => p != me && !p.IsAI).ToList();
+            Ui.Txt(box, Localization.Get("chat"), 0, people.Count > 0 ? 448 : 436, 460, 70, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Btn(box, Localization.Get("close"), -480 * d, 436, 220, 80, UITheme.SurfaceAlt, ClosePhrases, null, .5f, .5f, UITheme.Primary700);
+            if (people.Count > 0) Ui.Txt(box, Localization.Get("chat_mute"), 0, 396, 460, 40, UITheme.Caption, UITheme.InkMuted);
+            for (int i = 0; i < people.Count; i++)
+            {
+                var p = people[i];
+                float x = (550 - i * 100) * d;
+                Ui.Clickable(Ui.Img(box, "ui_circle", x, 436, 92, 92, UITheme.Players[p.SeatIndex]), () =>
+                {
+                    if (!mutedPlayers.Remove(p)) mutedPlayers.Add(p);
+                    OpenPhrases();
+                }, false).gameObject.name = "mute";
+                LiveFace.Make(box, p.AvatarId, x, 436, 82, p.Outfit);
+                if (mutedPlayers.Contains(p)) Ui.Img(box, "ui_pill", x, 436, 92, 12, UITheme.Danger).transform.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+            log = Ui.Node(box, "log", 0, 262, 1150, 214);
+            DrawLog();
             for (int i = 0; i < QuickChat.Count; i++)
             {
                 int phrase = i;
-                var b = Ui.Btn(box, Localization.Get("chat_" + i), (384 - i % 3 * 384) * Ui.Dir, 140 - i / 3 * 122, 366, 104, UITheme.Primary600, () => SendPhrase(phrase));
+                var b = Ui.Btn(box, Localization.Get("chat_" + i), (388 - i % 3 * 388) * d, 88 - i / 3 * 106, 372, 94, UITheme.Primary600, () => Send(QuickChat.Phrase(phrase)));
                 b.gameObject.name = "phrase";
+            }
+            Ui.Img(box, "ui_pill", 0, -412, 1150, 112, UITheme.Primary600);
+            Ui.Clickable(Ui.Img(box, "ui_pill", 0, -412, 1140, 102, UITheme.Bg), Write, false).gameObject.name = "write";
+            Ui.Img(box, "icon_chat", 510 * d, -412, 62, 62);
+            Ui.Txt(box, Localization.Get("chat_type"), 0, -410, 900, 100, UITheme.H3, UITheme.InkMuted);
+        }
+
+        /// <summary>The last lines that were said, the newest at the bottom.</summary>
+        private void DrawLog()
+        {
+            if (log == null) return;
+            Ui.Clear(log);
+            Ui.Img(log, "ui_tile", 0, 0, 1150, 214, UITheme.SurfaceAlt);
+            if (lines.Count == 0) Ui.Txt(log, Localization.Get("chat_empty"), 0, 0, 1000, 60, UITheme.Body, UITheme.InkMuted);
+            var side = Ui.Dir > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                float y = 75 - i * 50;
+                Ui.Img(log, "ui_circle", 545 * Ui.Dir, y, 20, 20, UITheme.Players[lines[i].Key.SeatIndex]);
+                Ui.Txt(log, lines[i].Key.DisplayName, 415 * Ui.Dir, y, 220, 48, 30, UITheme.InkMuted, side, true);
+                Ui.Txt(log, QuickChat.Words(lines[i].Value), -130 * Ui.Dir, y, 850, 48, 32, UITheme.Primary900, side, true);
             }
         }
 
-        private void ClosePhrases() => Ui.Clear(phrases);
+        private void ClosePhrases() { Ui.Clear(phrases); log = null; }
 
-        private void SendPhrase(int phrase)
+        /// <summary>The phone's keyboard has its own text box; its done key sends.</summary>
+        private void Write()
+        {
+            sinceTyped = 0;
+            keyboard = TouchScreenKeyboard.Open("", TouchScreenKeyboardType.Default, true, false, false, false, "", QuickChat.MaxLength);
+        }
+
+        private void ReadKeyboard()
+        {
+            if (keyboard.status == TouchScreenKeyboard.Status.Visible) { sinceTyped = 0; return; }
+            // The last letter can arrive just after the keyboard closes.
+            if ((sinceTyped += Time.deltaTime) < .4f) return;
+            string text = keyboard.status == TouchScreenKeyboard.Status.Done ? QuickChat.Clean(keyboard.text) : "";
+            keyboard = null;
+            if (text != "") Send(QuickChat.Typed(text));
+        }
+
+        private void Send(string line)
         {
             ClosePhrases();
             if (chatWait > 0) return;
             chatWait = ChatEvery;
-            Link.Say(phrase);
-            ShowPhrase(me, phrase);
+            Link.Say(line);
+            ShowLine(me, line);
             if (Link.Online) return;
             // somebody at the table answers
             var others = seats.Where(p => p.IsAI && !p.IsBankrupt).ToList();
             if (others.Count == 0) return;
             answering = others[UnityEngine.Random.Range(0, others.Count)];
-            answer = QuickChat.Answer(phrase);
+            answer = QuickChat.Answer(line, UnityEngine.Random.Range(0, 100));
             answerIn = 1.9f;
         }
 
-        /// <summary>A phrase shows over the player at the table, or beside their card while the board is up.</summary>
-        private void ShowPhrase(Player p, int phrase)
+        /// <summary>A line shows over the player at the table, or beside their card while the board is up.</summary>
+        private void ShowLine(Player p, string said)
         {
+            if (mutedPlayers.Contains(p)) return;
+            lines.Add(new KeyValuePair<Player, string>(p, said));
+            if (lines.Count > LogLines) lines.RemoveAt(0);
+            DrawLog();
             if (Ui.Fast) return;
-            string line = Localization.Get("chat_" + phrase);
+            string line = QuickChat.Words(said);
+            float seconds = 2.8f + line.Length * .06f; // time to read it
             Sfx.Play("card", .6f, 1.3f);
-            room.Feel(p, QuickChat.MoodOf(phrase), 3.4f);
-            if (!onBoard) { room.Chat(p, line); return; }
+            if (QuickChat.MoodOf(said) != Mood.None) room.Feel(p, QuickChat.MoodOf(said), seconds);
+            if (!onBoard) { room.Chat(p, line, seconds); return; }
             Ui.Clear(bubbles);
-            float w = Mathf.Clamp(110 + line.Length * 17, 220, 460);
-            bubble = Ui.Node(bubbles, "bubble", -Edge - CardWidth - 22 - w / 2, -Edge - CardHeight / 2 - p.SeatIndex * (CardHeight + 10), w, 84, 1, 1);
+            bool tall = line.Length > 24;
+            float w = Mathf.Clamp(110 + line.Length * 17, 220, 480), h = tall ? 104 : 84;
+            bubble = Ui.Node(bubbles, "bubble", -Edge - CardWidth - 22 - w / 2, -Edge - CardHeight / 2 - p.SeatIndex * (CardHeight + 10), w, h, 1, 1);
             var tip = Ui.Img(bubble, "ui_tile", w / 2 - 4, 0, 28, 28, UITheme.Players[p.SeatIndex]);
             tip.transform.localRotation = Quaternion.Euler(0, 0, 45);
-            Ui.Img(bubble, "ui_pill", 0, 0, w, 84, UITheme.Players[p.SeatIndex]);
-            Ui.Img(bubble, "ui_pill", 0, 0, w - 10, 74, UITheme.Surface);
-            Ui.Txt(bubble, line, 0, 1, w - 40, 74, 34, UITheme.Primary900, TextAnchor.MiddleCenter, true);
-            bubbleLeft = 3.4f;
+            Ui.Img(bubble, "ui_pill", 0, 0, w, h, UITheme.Players[p.SeatIndex]);
+            Ui.Img(bubble, "ui_pill", 0, 0, w - 10, h - 10, UITheme.Surface);
+            Ui.Txt(bubble, line, 0, 1, w - (tall ? 70 : 40), h - 10, tall ? 29 : 34, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+            bubbleLeft = seconds;
         }
 
         private void Listen()
         {
-            int seat, phrase;
-            while (Link.TryHear(out seat, out phrase)) if (seat < seats.Count) ShowPhrase(seats[seat], phrase);
+            int seat; string line;
+            if (keyboard != null) ReadKeyboard();
+            while (Link.TryHear(out seat, out line)) if (seat < seats.Count) ShowLine(seats[seat], line);
             chatWait -= Time.deltaTime;
             chatButton.alpha = chatWait > 0 ? .5f : 1;
             if (answering != null && (answerIn -= Time.deltaTime) <= 0)
             {
-                if (!answering.IsBankrupt) ShowPhrase(answering, answer);
+                if (!answering.IsBankrupt) ShowLine(answering, answer);
                 answering = null;
             }
             if (bubble == null || (bubbleLeft -= Time.deltaTime) > 0) return;

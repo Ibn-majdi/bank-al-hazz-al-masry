@@ -151,9 +151,9 @@ namespace BankAlHazz
         void Request(int step, string choice);                    // everyone else
         bool NearlyFull { get; }                                  // host: end the match soon
 
-        /// <summary>Say a ready phrase to the others. Not part of the match: it may arrive late or never.</summary>
-        void Say(int phrase);
-        bool TryHear(out int seat, out int phrase);
+        /// <summary>Say a line of QuickChat to the others. Not part of the match: it may arrive late or never.</summary>
+        void Say(string line);
+        bool TryHear(out int seat, out string line);
 
         string Problem { get; }   // text key to show, or null
         void Leave();
@@ -184,8 +184,8 @@ namespace BankAlHazz
         public bool TryRequest(int seat, int step, out string choice) { choice = null; return false; }
         public void Request(int step, string choice) { }
         public bool NearlyFull => false;
-        public void Say(int phrase) { }
-        public bool TryHear(out int seat, out int phrase) { seat = phrase = 0; return false; }
+        public void Say(string line) { }
+        public bool TryHear(out int seat, out string line) { seat = 0; line = null; return false; }
         public string Problem => null;
         public void Leave() { }
     }

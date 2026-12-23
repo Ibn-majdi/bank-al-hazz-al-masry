@@ -105,10 +105,10 @@ namespace BankAlHazz.UI
             Bubble(p, Localization.Line(key), 2.1f);
         }
 
-        /// <summary>A phrase that a player sent to the others.</summary>
-        public void Chat(Player p, string line)
+        /// <summary>A line that a player sent to the others.</summary>
+        public void Chat(Player p, string line, float seconds)
         {
-            Bubble(p, line, 3.4f);
+            Bubble(p, line, seconds);
             chatting = true;
         }
 
@@ -121,12 +121,14 @@ namespace BankAlHazz.UI
             at.x = Mathf.Clamp(at.x, w / 2 + 20, 1900 - w / 2);
             at.y = Mathf.Max(at.y, 75);
             Vector2 c = At(at);
+            // long typed lines take two rows, in smaller letters
+            bool tall = line.Length > 24;
             talk = Ui.Node(world, "talk", c.x, c.y, w, 110);
-            Ui.Card(talk, 0, 0, w, 100);
+            Ui.Card(talk, 0, 0, w, tall ? 116 : 100);
             float tail = p == null ? -w / 2 + 6 : Mathf.Clamp(At(Seats[p.SeatIndex]).x - c.x, -w / 2 + 50, w / 2 - 50);
             var tip = Ui.Img(talk, "ui_tile", tail, p == null ? 0 : -46, 34, 34, UITheme.Surface);
             tip.transform.localRotation = Quaternion.Euler(0, 0, 45);
-            Ui.Txt(talk, line, 0, 2, w - 44, 96, 42, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+            Ui.Txt(talk, line, 0, 2, w - 44, 96, tall ? 34 : 42, UITheme.Primary900, TextAnchor.MiddleCenter, true);
             talkLeft = talkTime = seconds;
             (p == null ? banker : figures[p]).Talk(1.3f);
         }

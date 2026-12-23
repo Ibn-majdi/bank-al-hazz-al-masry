@@ -104,7 +104,7 @@ namespace UnityEngine
     {
         public static T Load<T>(string path) where T : Object
         {
-            if (typeof(T) == typeof(AudioClip)) return File.Exists($"{World.Repo}/Assets/Resources/{path}.wav") ? (T)(Object)new AudioClip() : null;
+            if (typeof(T) == typeof(AudioClip)) return File.Exists($"{World.Repo}/Assets/Resources/{path}.wav") || File.Exists($"{World.Repo}/Assets/Resources/{path}.ogg") ? (T)(Object)new AudioClip() : null;
             if (!File.Exists($"{World.Repo}/Assets/Resources/{path}.{(typeof(T) == typeof(Font) ? "ttf" : "png")}")) return null;
             string n = path.Split('/').Last();
             if (typeof(T) == typeof(Font)) return (T)(Object)new Font { name = n };

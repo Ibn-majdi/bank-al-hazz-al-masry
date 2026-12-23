@@ -345,38 +345,39 @@ namespace BankAlHazz
             return true;
         }
 
-        // ---- ready phrases -------------------------------------------------------------------
+        // ---- chat -------------------------------------------------------------------
 
         private int said;
-        private readonly Queue<KeyValuePair<int, int>> heard = new Queue<KeyValuePair<int, int>>(); // seat, phrase
+        private readonly Queue<KeyValuePair<int, string>> heard = new Queue<KeyValuePair<int, string>>(); // seat, line
 
-        public void Say(int phrase)
+        public void Say(string line)
         {
-            int before, last;
+            int before; string last;
             // after the app was closed, go on counting where the room last heard this phone
             if (said == 0 && QuickChat.Decode(lobby.Member(MyId)?["say"], out before, out last)) said = before;
-            forMe["say"] = QuickChat.Encode(++said, phrase);
+            forMe["say"] = QuickChat.Encode(++said, line);
         }
 
-        public bool TryHear(out int seat, out int phrase)
+        public bool TryHear(out int seat, out string line)
         {
-            seat = phrase = 0;
+            seat = 0;
+            line = null;
             if (heard.Count == 0) return false;
             var next = heard.Dequeue();
             seat = next.Key;
-            phrase = next.Value;
+            line = next.Value;
             return true;
         }
 
-        /// <summary>Notice a new phrase. What was said before this phone came is old news.</summary>
+        /// <summary>Notice a new line. What was said before this phone came is old news.</summary>
         private void Listen(LobbyMember m, Sign s)
         {
             string now = m["say"], before = s.Said;
             s.Said = now;
-            int turn, phrase;
-            if (before == null || before == now || match == 0 || m.Id == MyId || !QuickChat.Decode(now, out turn, out phrase)) return;
+            int turn; string line;
+            if (before == null || before == now || match == 0 || m.Id == MyId || !QuickChat.Decode(now, out turn, out line)) return;
             int seat = Plan.SeatOf(m.Id);
-            if (seat >= 0 && heard.Count < 8) heard.Enqueue(new KeyValuePair<int, int>(seat, phrase));
+            if (seat >= 0 && heard.Count < 8) heard.Enqueue(new KeyValuePair<int, string>(seat, line));
         }
 
         public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : !IsHost && Silent(lobby.HostId) > HostGoneAfter ? "p_host_gone" : null;

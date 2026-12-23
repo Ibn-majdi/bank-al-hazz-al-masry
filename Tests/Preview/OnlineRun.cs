@@ -88,13 +88,23 @@ static class OnlineRun
         app.kids[0].gameObject.SetActive(false); // the menu under them
 
         // a ready phrase reaches everybody else once, and shows
-        int said = 0; var saidWhere = new HashSet<string>(); void Heard() { foreach (var p in phones.Skip(1).Take(2)) foreach (string where in new[] { "talk", "bubble" }) if (!p.Gone && p.Find(where) != null && World.Active(new[] { p.Find(where) }).Any(t => t.gameObject.GetComponent<Text>()?.text == ArabicShaper.Shape(Localization.Get("chat_4")))) { said++; saidWhere.Add(where); } }
+        int said = 0; var saidWhere = new HashSet<string>(); void Heard() { foreach (var p in phones.Skip(1).Take(2)) foreach (string where in new[] { "talk", "bubble" }) if (!p.Gone && p.Find(where) != null && World.Active(new[] { p.Find(where) }).Any(t => t.gameObject.GetComponent<Text>()?.text.Contains(ArabicShaper.Shape("معلم")) == true)) { said++; saidWhere.Add(where); } }
         int frame = 0; bool changed = false, returned = false; int awayAt = 0; string dropped = "";
         for (; phones.Any(p => !p.Gone && !p.Over); frame++)
         {
             if (frame > 200000) throw new Exception("The match never ended");
             Frame();
-            if (frame == 60) typeof(MatchScreen).GetMethod("SendPhrase", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(phones[0].Screen, new object[] { 4 });
+            if (frame == 50 && story != "badnet")
+            {
+                // the third phone, or the second, mutes somebody and changes its mind
+                var quiet = phones[System.Math.Min(2, phones.Count - 1)];
+                void Do(string m) => typeof(MatchScreen).GetMethod(m, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(quiet.Screen, null);
+                var silenced = (HashSet<Player>)typeof(MatchScreen).GetField("mutedPlayers", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(quiet.Screen);
+                void Tap() => World.Active(new[] { quiet.Find("phrase-box") }).First(t => t.gameObject.name == "mute").gameObject.GetComponent<Button>().onClick.go();
+                Do("OpenPhrases"); Tap(); if (silenced.Count != 1) throw new Exception("Not muted");
+                shot("mute-" + story); Tap(); if (silenced.Count != 0) throw new Exception("Still muted"); Do("ClosePhrases");
+            }
+            if (frame == 60) typeof(MatchScreen).GetMethod("Send", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(phones[0].Screen, new object[] { "=هات الفلوس يا معلم، الدور عليك دلوقتي" });
             if (frame < 900) Heard();
             if (frame == 899 && story != "badnet" && said == 0) throw new Exception("Nobody heard the phrase");
             if (frame == 900) { foreach (var p in phones) p.Root.gameObject.SetActive(p == phones[1]); shot("24-guest-match"); foreach (var p in phones) p.Root.gameObject.SetActive(true); }
@@ -120,7 +130,7 @@ static class OnlineRun
                 if (!asking || ++p.Idle < 15) continue;
                 p.Idle = 0;
                 var top = p.Find("dialog");
-                if (rng.Next(12) == 0) { typeof(MatchScreen).GetMethod("SendPhrase", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(p.Screen, new object[] { rng.Next(QuickChat.Count) }); continue; }
+                if (rng.Next(12) == 0) { typeof(MatchScreen).GetMethod("Send", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(p.Screen, new object[] { rng.Next(2) == 0 ? QuickChat.Phrase(rng.Next(QuickChat.Count)) : QuickChat.Typed("رسالة رقم " + rng.Next(99)) }); continue; }
                 var pool = World.Active(new[] { top ?? p.Find("panel") }).Where(t => t.gameObject.GetComponent<Button>() != null && t.gameObject.name != "tile").ToList();
                 if (top == null && rng.Next(6) > 0) pool = pool.Take(pool.Count - 3).ToList();
                 if (pool.Count > 0) pool[rng.Next(pool.Count)].gameObject.GetComponent<Button>().onClick.go();

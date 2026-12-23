@@ -47,7 +47,7 @@ namespace BankAlHazz.UI
         private static void PlayTune()
         {
             if (muted || silent || tune == null) { music.Stop(); return; }
-            music.volume = tune == "music_match" ? .22f : .38f; // the match has its own sounds over it
+            music.volume = tune == "music_match" ? .38f : .5f; // the match has its own sounds over it
             if (music.isPlaying && music.clip == Clip(tune)) return;
             music.clip = Clip(tune);
             music.Play();

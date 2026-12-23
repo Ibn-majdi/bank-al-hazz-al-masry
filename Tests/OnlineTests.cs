@@ -60,13 +60,13 @@ namespace BankAlHazz.Tests
         public void A_phrase_is_heard_once_by_the_others_and_never_by_the_speaker()
         {
             var (host, guest) = Match();
-            guest.Say(4);
+            guest.Say("4");
             Run(5);
-            Assert.True(host.TryHear(out int seat, out int phrase));
-            Assert.Equal((1, 4), (seat, phrase));
+            Assert.True(host.TryHear(out int seat, out string line));
+            Assert.Equal((1, "4"), (seat, line));
             Assert.False(host.TryHear(out _, out _));
             Assert.False(guest.TryHear(out _, out _));
-            guest.Say(4); // the same again is a new phrase
+            guest.Say("4"); // the same again is a new phrase
             Run(5);
             Assert.True(host.TryHear(out _, out _));
         }
@@ -75,7 +75,7 @@ namespace BankAlHazz.Tests
         public void After_coming_back_old_phrases_are_silent_and_new_ones_are_heard()
         {
             var (host, guest) = Match();
-            host.Say(2); guest.Say(3);
+            host.Say("2"); guest.Say("3");
             Run(5);
             Assert.True(host.TryHear(out _, out _));
             rooms.Remove(guest);
@@ -86,19 +86,50 @@ namespace BankAlHazz.Tests
             again.OpenMatch();
             Run(5);
             Assert.False(again.TryHear(out _, out _));
-            again.Say(3); // first of this session, though the room already knows one
+            again.Say("3"); // first of this session, though the room already knows one
             Run(5);
-            Assert.True(host.TryHear(out _, out int phrase));
-            Assert.Equal(3, phrase);
+            Assert.True(host.TryHear(out _, out string line));
+            Assert.Equal("3", line);
         }
+
+        [Fact]
+        public void A_typed_line_arrives_as_it_was_written()
+        {
+            var (host, guest) = Match();
+            guest.Say(QuickChat.Typed("استنى: الدور عليا!"));
+            Run(5);
+            Assert.True(host.TryHear(out int seat, out string line));
+            Assert.Equal((1, "استنى الدور عليا!"), (seat, QuickChat.Words(line)));
+        }
+
+        [Theory]
+        [InlineData("  يلا   بينا \n نلعب ", "يلا بينا نلعب")]
+        [InlineData("<b>hi</b> \"x\" {1}", "bhib x 1")]
+        [InlineData("معاك ٣٠٠ جنيه؟", "معاك 300 جنيه؟")]
+        [InlineData("رقمي 0100 123 4567 كلمني", "رقمي *** كلمني")]
+        [InlineData("يا خوووول", "يا ***")]
+        [InlineData("ShIiT man", "*** man")]
+        [InlineData("كسبت المكسب وكسرت الكاس", "كسبت المكسب وكسرت الكاس")]
+        [InlineData("هههههه", "هههههه")]
+        [InlineData("😀", "")]
+        public void Typed_text_is_cleaned(string raw, string shown)
+        {
+            Assert.Equal(shown, QuickChat.Clean(raw));
+            Assert.Equal(shown, QuickChat.Clean(QuickChat.Clean(raw))); // the receiver cleans it again
+            Assert.Equal(shown != "", QuickChat.Decode("7:=" + raw, out _, out _));
+        }
+
+        [Fact]
+        public void A_typed_line_never_grows_past_its_limit() =>
+            Assert.True(QuickChat.Clean(new string('ا', 300)).Length <= QuickChat.MaxLength);
 
         [Fact]
         public void Only_known_phrases_and_outfits_come_through()
         {
-            foreach (string bad in new[] { null, "", "4", "1:99", "1:-1", "x:1", "1:2:3" }) Assert.False(QuickChat.Decode(bad, out _, out _));
+            foreach (string bad in new[] { null, "", "4", "1:99", "1:-1", "x:1", "1:2:3", "1:=", "1:=  ", ":=a" }) Assert.False(QuickChat.Decode(bad, out _, out _));
             for (int i = 0; i < QuickChat.Count; i++)
             {
-                Assert.True(QuickChat.Valid(QuickChat.Answer(i)));
+                Assert.True(QuickChat.Valid(int.Parse(QuickChat.Answer(QuickChat.Phrase(i), i))));
                 Assert.NotEqual("chat_" + i, Localization.Get("chat_" + i));
             }
             foreach (string bad in new[] { null, "", "9000", "0004", "00000", "ab12", "-100" }) Assert.Equal(Wardrobe.Plain, Wardrobe.Clean(bad));

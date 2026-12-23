@@ -54,6 +54,9 @@ for (; frame < 400000; frame++)
     if (frame == 700) Call("OpenPhrases"); if (frame == 710) Shot("17-phrases");
     if (frame == 712) World.Active(World.Roots).Where(t => t.gameObject.name == "phrase").ElementAt(seed % QuickChat.Count).gameObject.GetComponent<Button>().onClick.go();
     if (frame == 735) Shot("18-said"); if (frame == 785) Shot("19-answered");
+    // a typed line, and what was said on top of the phrases
+    if (frame == 1000 || frame == 3000) { TouchScreenKeyboard.Typed = "يا جماعة أنا كسبان الماتش ده من بدري، استعدوا"; Call("OpenPhrases"); World.Active(World.Roots).First(t => t.gameObject.name == "write").gameObject.GetComponent<Button>().onClick.go(); }
+    if (frame == 1050 || frame == 3050) Shot("21-typed-" + frame); if (frame == 1200) Call("OpenPhrases"); if (frame == 1210) { Shot("22-log"); Call("ClosePhrases"); }
     if (Find("jail_bars") != null && World.Active(World.Roots).Any(t => t.gameObject.name == "bars") && ++barred == 40) Shot("20-behind-bars");
     foreach (var e in World.Active(World.Roots)) if (e.gameObject.name.StartsWith("mood_") && e.gameObject.GetComponent<LiveFigure>().color.a > .9f && Find("room") != null && ((CanvasGroup)Field("roomGroup")).alpha == 1) Shot("40-" + e.gameObject.name[(e.gameObject.name.LastIndexOf('_') + 1)..]);
     // the owner's view of a city that can be built on or mortgaged

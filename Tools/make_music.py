@@ -1,173 +1,197 @@
-"""The game's two pieces of music, composed and computed here: no recordings, nobody
-else's rights and no cost. Each is a loop: what rings past its end is laid over its start.
+"""The game's music: one heroic theme of our own in D major, arranged twice. The notes
+are written here and played by the FluidR3 orchestra samples (Frank Wen, MIT licence),
+so nobody else's tune is in it and it costs nothing.
 
-    python3 Tools/make_music.py     -> Assets/Resources/Audio/music_menu.wav, music_match.wav
+    apt-get install fluidsynth fluid-soundfont-gm ffmpeg; pip install mido numpy scipy
+    python3 Tools/make_music.py [folder for wav copies]
+        -> Assets/Resources/Audio/music_menu.ogg, music_match.ogg
+
+music_menu   the theme in full: horns, then strings, then everybody
+music_match  the same theme in pieces, soft and with rests, to lie under a whole match
+Each is a loop: it is played three times and the middle one is kept.
 """
-import wave
+import os
+import subprocess
+import sys
+import tempfile
+import warnings
+from multiprocessing import Pool
+import mido
 import numpy as np
-from scipy.signal import butter, lfilter, sosfilt
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt
 
-SR = 32000
-rng = np.random.default_rng(11)
+warnings.filterwarnings('ignore', category=wavfile.WavFileWarning)
+SR, TICKS = 44100, 480
+FONT = '/usr/share/sounds/sf2/FluidR3_GM.sf2'
 SCALE = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
+HORN, STRINGS, PIZZ, HARP, CELLO, BASS, CHOIR, TRUMPET, FLUTE, CLARINET, BELLS, TIMPANI = 60, 48, 45, 46, 42, 43, 52, 56, 73, 71, 9, 47
+DRUMS = -1
 
 
-def hz(note):
-    """A4, Eb3, F#4 ..."""
-    k = SCALE[note[0]] + (note[1] == '#') - (note[1] == 'b')
-    return 440 * 2 ** ((k + 12 * (int(note[-1]) - 4) - 9) / 12)
+def key(note): return SCALE[note[0]] + (note[1] == '#') - (note[1] == 'b') + 12 * (int(note[-1]) + 1)
 
 
-def filt(x, kind, f, order=2): return sosfilt(butter(order, f, kind, fs=SR, output='sos'), x)
-
-
-def string(f, seconds, bright=.5, decay=.996):
-    """A plucked string: noise that runs round a loop and loses its edge."""
-    n = max(2, int(SR / f - .5)); true = SR / (n + .5) # in tune only for whole lengths, so play it back a little faster or slower
-    m = int(seconds * SR * f / true) + 4
-    x = np.zeros(m); burst = filt(rng.uniform(-1, 1, n + 200), 'low', min(14000, 1500 + 9000 * bright))[-n:]
-    burst -= np.roll(burst, int(n * .17)) * .7  # where the string is plucked
-    x[:n] = burst - burst.mean()
-    a = np.zeros(n + 2); a[0] = 1; a[n] = a[n + 1] = -.5 * decay
-    y = lfilter([1], a, x)
-    t = np.arange(int(seconds * SR)) * f / true
-    y = np.interp(t, np.arange(m), y)
-    fade = min(len(y), int(.03 * SR)); y[-fade:] *= np.linspace(1, 0, fade)
-    return y / (np.abs(y).max() + 1e-9)
-
-
-def oud(f, seconds, v=1.0):
-    y = string(f, max(seconds, .5) + .7, .33, .9945) + .5 * string(f * 1.0035, max(seconds, .5) + .7, .3, .9945) # two strings, almost the same
-    body = filt(y, 'band', [180, 420]) * .7 + filt(y, 'low', 3800)
-    return body * v
-
-
-def qanun(f, seconds, v=1.0):
-    y = string(f, seconds + 1.0, .85, .9975) + .7 * string(f * 1.002, seconds + 1.0, .8, .9975)
-    return filt(y, 'high', 300) * v
-
-
-def bass(f, seconds, v=1.0):
-    t = np.arange(int((seconds + .15) * SR)) / SR
-    y = sum(np.sin(2 * np.pi * f * k * t) * np.exp(-t * (1.8 + k * 1.6)) / k ** .8 for k in range(1, 6))
-    return y * np.minimum(1, t / .006) * np.clip((t[-1] - t) / .1, 0, 1) * v
-
-
-def pad(fs, seconds):
-    t = np.arange(int((seconds + 1.0) * SR)) / SR; y = 0
-    for f in fs:
-        for d in (-.0035, 0, .004): y = y + sum(np.sin(2 * np.pi * f * (1 + d) * k * t + k * d * 900) / k ** 1.9 for k in (1, 2, 3, 4))
-    return y * np.clip(t / .5, 0, 1) * np.clip((t[-1] - t) / 1.0, 0, 1) / len(fs) / 3
-
-
-def flute(f, seconds, v=1.0):
-    """A soft breathy pipe for the long notes."""
-    t = np.arange(int((seconds + .12) * SR)) / SR
-    p = 2 * np.pi * f * t + .035 * f / 5.2 * np.clip(t - .25, 0, .4) * np.sin(2 * np.pi * 5.2 * t)
-    y = np.sin(p) + .28 * np.sin(2 * p) + .12 * np.sin(3 * p) + filt(rng.standard_normal(len(t)), 'band', [f * .9, min(f * 3, 12000)]) * .10
-    return y * np.clip(t / .06, 0, 1) * np.clip((t[-1] - t) / .1, 0, 1) * v
-
-
-def env(d, seconds): return np.exp(-np.arange(int(seconds * SR)) / SR * d)
-
-
-def dum(v=1.0):
-    t = np.arange(int(.4 * SR)) / SR
-    return (np.sin(2 * np.pi * (88 * t + 3.2 * (1 - np.exp(-t * 32)))) * np.exp(-t * 11) + .35 * np.sin(2 * np.pi * 212 * t) * np.exp(-t * 26)
-            + filt(rng.standard_normal(len(t)), 'low', 1500) * np.exp(-t * 120) * .5) * v
-
-
-def tak(v=1.0):
-    n = rng.standard_normal(int(.16 * SR)); t = np.arange(len(n)) / SR
-    return (filt(n, 'band', [1500, 6500]) * np.exp(-t * 60) * .9 + np.sin(2 * np.pi * 690 * t) * np.exp(-t * 48) * .5 + np.sin(2 * np.pi * 1130 * t) * np.exp(-t * 60) * .3) * v
-
-
-def riqq(v=1.0, d=34):
-    t = np.arange(int(.22 * SR)) / SR
-    return (sum(np.sin(2 * np.pi * f * t + f) for f in (5230, 6420, 7610, 8890)) * .2 + filt(rng.standard_normal(len(t)), 'high', 6000) * .6) * np.exp(-t * d) * v
+# chord: bass note, then the notes above it
+CHORDS = {'D': 'D2 A3 D4 F#4', 'A/C#': 'C#2 A3 C#4 E4', 'Bm': 'B1 B3 D4 F#4', 'G': 'G1 B3 D4 G4', 'D/F#': 'F#2 A3 D4 F#4', 'Em': 'E2 B3 E4 G4',
+          'A': 'A1 A3 C#4 E4', 'F#m': 'F#2 A3 C#4 F#4', 'Asus': 'A1 A3 D4 E4', 'G/B': 'B1 B3 D4 G4'}
+THEME = 'D4:1 F#4:.5 G4:.5 A4:2 C#5:1.5 B4:.5 A4:1 E4:1 B4:1 C#5:.5 D5:.5 F#5:2 E5:1 D5:1 B4:2 A4:1 D5:.5 E5:.5 F#5:2 G5:1 F#5:.5 E5:.5 D5:1 B4:1 '
+OPEN = THEME + 'E5:1 D5:.5 B4:.5 G4:1 B4:1 A4:3 -:1'      # ends asking
+CLOSED = THEME + 'E5:1 F#5:.5 E5:.5 C#5:1 E5:1 D5:3 -:1'  # ends at home
+LIFT = 'F#5:3 E5:.5 D5:.5 C#5:2 A4:2 B4:1 D5:1 G5:1.5 F#5:.5 F#5:2 D5:1 -:1 E5:1 G5:1 B5:1.5 A5:.5 F#5:3 -:1 G5:1 F#5:.5 E5:.5 D5:1 E5:1 C#5:2 E5:2'
+OPEN_CHORDS = 'D A/C# Bm G D/F# G Em A'.split()
+CLOSED_CHORDS = 'D A/C# Bm G D/F# G A D'.split()
+LIFT_CHORDS = 'Bm F#m G D Em Bm G A'.split()
 
 
 class Piece:
-    def __init__(self, bpm, bars, beats=4):
-        self.beat = 60 / bpm; self.n = int(round(bars * beats * self.beat * SR)); self.parts = {}
-    def add(self, part, at, sound):
-        i = (int(at * self.beat * SR) + np.arange(len(sound))) % self.n
-        np.add.at(self.parts.setdefault(part, np.zeros(self.n)), i, sound)
-    def tune(self, part, play, start, text, v=1.0):
-        """Notes as 'G4:1 A4:.5 -:.5'; a ~ before a note adds a quick turn on the note above."""
-        at = start
+    def __init__(self, bpm, bars):
+        self.bpm, self.beats, self.parts, self.rng = bpm, bars * 4, {}, np.random.default_rng(7)
+
+    def note(self, part, at, k, beats, v):
+        late = self.rng.uniform(0, .012) * self.bpm / 60
+        self.parts.setdefault(part, []).append((at + late, k, beats, int(np.clip(v + self.rng.uniform(-4, 4), 1, 127))))
+
+    def tune(self, part, at, text, v, up=0, joined=1.03):
+        """'G4:1 -:.5': longer and higher notes are a little stronger, as a player would do."""
         for word in text.split():
-            note, beats = word.split(':'); beats = float(beats)
-            if note != '-':
-                soft = v * (1 if at % 1 == 0 else .82) * rng.uniform(.93, 1.05); late = rng.uniform(0, .012)
-                if note[0] == '~':
-                    note = note[1:]; f = hz(note); above = f * 2 ** ((1 if note[0] in 'EB' or note[1] == '#' else 2) / 12)
-                    self.add(part, at + late, play(f, .1, soft * .7)); self.add(part, at + .12 + late, play(above, .1, soft * .55)); self.add(part, at + .24 + late, play(f, (beats - .24) * self.beat, soft))
-                else: self.add(part, at + late, play(hz(note), beats * self.beat, soft))
+            name, beats = word.split(':'); beats = float(beats)
+            if name != '-': self.note(part, at, key(name) + up, beats * joined, v + (5 if at % 4 == 0 else 0) + min(6, beats * 2) + (key(name) - 74) * .5)
             at += beats
-        return at
-    def room(self, x, wet):
-        """A small room, going round the loop."""
-        t = np.arange(int(.9 * SR)); tail = filt(rng.standard_normal(len(t)), 'band', [350, 5200]) * np.exp(-t / SR * 6.5); tail[:int(.012 * SR)] = 0
-        y = np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(np.pad(tail / np.sqrt((tail ** 2).sum()), (0, self.n - len(tail)))), self.n)
-        return x + y * wet
-    def save(self, name, levels, wet, loud):
-        out = 0
-        for part, level in levels.items():
-            x = self.parts[part]; out = out + self.room(x / np.sqrt((x ** 2).mean()), wet.get(part, .3)) * level
-        out = np.fft.irfft(np.fft.rfft(out) * (np.fft.rfftfreq(self.n, 1 / SR) > 45), self.n)
-        out = np.tanh(out / np.sqrt((out ** 2).mean()) * loud); out *= .89 / np.abs(out).max()
-        with wave.open(f'Assets/Resources/Audio/{name}.wav', 'wb') as f:
-            f.setnchannels(1); f.setsampwidth(2); f.setframerate(SR); f.writeframes((out * 32767).astype('<i2').tobytes())
-        print(name, round(self.n / SR, 1), 's, loudness', round(float(20 * np.log10(np.sqrt((out ** 2).mean()))), 1), 'dB, seam', round(float(abs(out[0] - out[-1])), 3))
+
+    def chord(self, part, at, name, beats, v, up=0, which=(1, 2, 3)):
+        for i in which: self.note(part, at, key(CHORDS[name].split()[i]) + up, beats, v)
+
+    def render(self, job):
+        """One part, alone, three times round; the middle one."""
+        part, program = job
+        drum = program == DRUMS
+        m = mido.MidiFile(ticks_per_beat=TICKS); t = mido.MidiTrack(); m.tracks.append(t)
+        t.append(mido.MetaMessage('set_tempo', tempo=mido.bpm2tempo(self.bpm)))
+        ch = 9 if drum else 0
+        t.append(mido.Message('program_change', channel=ch, program=48 if drum else program))
+        events = []
+        for turn in range(3):
+            for at, k, beats, v in self.parts[part]:
+                a = (at + turn * self.beats) * TICKS
+                events += [(int(a), 1, k, v), (int(a + beats * TICKS), 0, k, 0)]
+        now = 0
+        for at, on, k, v in sorted(events):
+            t.append(mido.Message('note_on' if on else 'note_off', channel=ch, note=k, velocity=v, time=at - now)); now = at
+        n = int(round(self.beats * 60 / self.bpm * SR))
+        with tempfile.TemporaryDirectory() as d:
+            m.save(d + '/a.mid')
+            subprocess.run(['fluidsynth', '-niq', '-R', '0', '-C', '0', '-g', '.5', '-r', str(SR), '-O', 'float', '-T', 'wav', '-F', d + '/a.wav', FONT, d + '/a.mid'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            x = wavfile.read(d + '/a.wav')[1].astype(float)
+        x = np.pad(x, ((0, max(0, 2 * n - len(x))), (0, 0)))
+        out, f = x[n:2 * n].copy(), 2000  # the last moments run into the first ones
+        w = np.linspace(0, 1, f)[:, None]
+        out[-f:] = out[-f:] * (1 - w) + x[n - f:n] * w
+        return part, out
 
 
-CHORDS = {'Am': 'A3 C4 E4', 'Dm': 'A3 D4 F4', 'G': 'B3 D4 G4', 'C': 'G3 C4 E4', 'F': 'A3 C4 F4', 'E': 'G#3 B3 E4', 'Em': 'G3 B3 E4'}
-ROOT = {'Am': 'A2', 'Dm': 'D2', 'G': 'G2', 'C': 'C3', 'F': 'F2', 'E': 'E2', 'Em': 'E2'}
+def hall(n, seconds, rng):
+    t = np.arange(int(seconds * 1.4 * SR)) / SR
+    tail = sosfilt(butter(2, [250, 4800], 'band', fs=SR, output='sos'), rng.standard_normal((len(t), 2)), axis=0) * np.exp(-t * 6.9 / seconds)[:, None]
+    tail[:int(.022 * SR)] = 0
+    return np.pad(tail / np.sqrt((tail ** 2).sum(0)), ((0, n - len(t)), (0, 0)))
 
 
-def menu():
-    """Bright and lively: a maqsum beat under an oud tune, 16 bars."""
-    p = Piece(102, 16)
-    chords = 'C G Am F C G F C Am F G C F C G C'.split()
+def mix(name, piece, parts, loud, soften, copy):
+    """parts: name -> (instrument, level in dB, left -1 .. right 1, share of the hall)"""
+    with Pool(4) as pool: stems = dict(pool.map(piece.render, [(p, v[0]) for p, v in parts.items()]))
+    dry = wet = 0
+    for part, (_, level, side, far) in parts.items():
+        x = stems[part].mean(1)
+        active = np.abs(x) > np.abs(x).max() * .02
+        x = x / np.sqrt((x[active] ** 2).mean()) * 10 ** (level / 20)  # as loud as asked while it plays
+        a = (side + 1) * np.pi / 4
+        lr = np.stack([x * np.cos(a), x * np.sin(a)], 1) * 1.2
+        dry = dry + lr * (1 - far * .4); wet = wet + lr * far
+    n = len(dry)
+    room = np.fft.irfft(np.fft.rfft(wet, axis=0) * np.fft.rfft(hall(n, 2.0, np.random.default_rng(3)), axis=0), n, axis=0)
+    out = np.fft.rfft(dry + room, axis=0)
+    f = np.fft.rfftfreq(n, 1 / SR)[:, None]
+    shape = 1 / (1 + (38 / np.maximum(f, 1)) ** 4)                         # nothing a phone cannot play
+    shape = shape * 10 ** (-soften * np.exp(-(np.log2(np.maximum(f, 1) / 2600) / 1.1) ** 2) / 20)  # room for dice, coins and voices
+    shape = shape * 10 ** (7 / (1 + (4500 / np.maximum(f, 1)) ** 3) / 20)       # air: the samples are a little dull
+    out = np.fft.irfft(out * shape, n, axis=0)
+    out *= 10 ** (loud / 20) / np.sqrt((out ** 2).mean())
+    out = np.where(np.abs(out) > .6, np.sign(out) * (.6 + .32 * np.tanh((np.abs(out) - .6) / .32)), out)
+    path = (copy or tempfile.gettempdir()) + '/' + name + '.wav'
+    wavfile.write(path, SR, (out * 32767).astype(np.int16))
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', path, '-c:a', 'libvorbis', '-q:a', '6', '-map_metadata', '-1', f'Assets/Resources/Audio/{name}.ogg'], check=True)
+    if not copy: os.remove(path)
+    print(name, round(n / SR, 1), 's, peak', round(float(np.abs(out).max()), 2), 'seam', np.round(np.abs(out[0] - out[-1]).max(), 4))
+
+
+def menu(copy):
+    p = Piece(98, 32)
+    chords = OPEN_CHORDS + CLOSED_CHORDS + LIFT_CHORDS + CLOSED_CHORDS
+    full = lambda b: b >= 24
     for b, c in enumerate(chords):
-        at = b * 4
-        p.add('pad', at, pad([hz(n) for n in CHORDS[c].split()], 4 * p.beat))
-        r = hz(ROOT[c])
-        for s, l, k in ((0, 1.3, 1), (1.5, .4, 1.5), (2, 1, 1), (3, .5, 1), (3.5, .5, 1.5)): p.add('bass', at + s, bass(r * k, l * p.beat, 1 if s in (0, 2) else .7))
-        for s, h in ((0, 'd'), (.5, 't'), (1.5, 't'), (2, 'd'), (3, 't')): p.add('drum', at + s, dum() if h == 'd' else tak())
-        for s in ((.75, 2.5, 3.5, 3.75) if b % 4 != 3 else (.75, 1, 2.5, 2.75, 3.25, 3.5, 3.75)): p.add('drum', at + s, tak(.38))
-        for s in range(8): p.add('riqq', at + s / 2, riqq(1 if s % 2 else .45, 24 if s == 5 else 42))
-        up = CHORDS[c].split() # a light ripple of the chord between the tune's notes
-        for k, s in enumerate((.5, 1, 2.5, 3)): p.add('qanun', at + s, qanun(hz(up[(k + b) % 3]) * 2, .25, .8))
-    a = 'G4:1 E4:.5 G4:.5 ~C5:1 B4:.5 A4:.5  B4:.5 G4:.5 D4:.5 G4:.5 ~B4:1.5 -:.5 '
-    p.tune('oud', oud, 0, a + 'A4:.5 C5:.5 B4:.5 A4:.5 E4:1 A4:1  G4:.5 F4:.5 A4:.5 G4:.5 F4:1 -:1 '
-           + a + 'A4:.5 G4:.5 F4:.5 A4:.5 G4:.5 F4:.5 E4:.5 D4:.5  E4:.5 D4:.5 C4:2 -:1')
-    b = 'C5:1.5 B4:.5 A4:1 E4:1  F4:.5 A4:.5 C5:1 ~A4:1 F4:1  G4:.5 A4:.5 B4:.5 C5:.5 D5:1 B4:1  C5:1 G4:.5 E4:.5 G4:1 -:1 '
-    p.tune('oud', oud, 32, b + 'A4:.5 C5:.5 F5:1 E5:.5 D5:.5 C5:1  E5:.5 D5:.5 C5:.5 G4:.5 E4:1 G4:1  ~B4:1 A4:.5 G4:.5 D5:.5 B4:.5 G4:.5 B4:.5  C5:1 -:.5 G4:.5 C5:1 -:1', .95)
-    p.tune('flute', flute, 32, 'E5:3 -:1 F5:2 E5:1 C5:1 D5:3 -:1 E5:2 G5:1 -:1 A5:3 G5:1 G5:2 E5:1 -:1 D5:2 G5:2 E5:3 -:1')
-    p.save('music_menu', {'pad': .30, 'bass': .62, 'drum': .55, 'riqq': .13, 'qanun': .22, 'oud': .95, 'flute': .22}, {'oud': .35, 'qanun': .6, 'flute': .7, 'drum': .15, 'bass': 0, 'riqq': .2}, .42)
+        at, tones = b * 4, CHORDS[c].split(); low = key(tones[0]) + 12
+        lively = 1 if b < 8 else 2 if b < 16 else 0 if b < 20 else 1 if b < 24 else 3
+        p.chord('strings', at, c, 4.05, 58 + lively * 5)
+        if 16 <= b: p.chord('choir', at, c, 4.05, 60 + 8 * full(b))
+        # the walk of the low strings gives the pace, without a drum kit
+        for s, k, v in ((0, 0, 84), (1.5, 0, 62), (2, 7 if c not in ('A/C#', 'D/F#', 'G/B') else 0, 74), (3, 0, 66), (3.5, 0, 58)): p.note('bass', at + s, low + k, .45 if s else .9, v)
+        for s in range(8):
+            if lively == 0 and s % 2: continue
+            p.note('pizz', at + s / 2, key(tones[(1, 3, 2, 3)[s % 4]]) + 12, .4, (74 if s % 4 == 0 else 56) + lively * 3)
+        if lively >= 2:
+            for s in (0, .5, 1, 2, 2.5, 3): p.note('cello', at + s, key(tones[1]) - 12, .3, 82 if s in (0, 2) else 60)
+        p.note('timpani', at, low, 1, 70 + lively * 8)
+        if lively >= 2: p.note('timpani', at + 3, low, .5, 52); p.note('timpani', at + 3.5, low, .5, 60)
+        if b % 8 == 7:
+            for i in range(8): p.note('timpani', at + 2 + i / 4, low, .25, 44 + i * 6)
+        if lively:
+            for s in (1, 3): p.note('shake', at + s, 54, .2, 62 + lively * 6)
+            for s in (.5, 1.5, 2.5, 3.5): p.note('shake', at + s, 54, .2, 36 + lively * 4)
+        if b in (16, 24): p.note('swell', at, 49, 4, 72 if b == 16 else 92)
+        for i, k in enumerate((1, 2, 3, 1, 2, 3)):
+            if 16 <= b < 24: p.note('harp', at + i / 2, key(tones[k]) + 12 * (i // 3), 1.5, 66)
+    p.tune('horn', 0, OPEN, 84); p.tune('horn', 32, CLOSED, 88); p.tune('horn', 96, CLOSED, 98)
+    p.tune('high', 32, CLOSED, 78, 12); p.tune('high', 64, LIFT, 84); p.tune('high', 96, CLOSED, 92, 12)
+    p.tune('trumpet', 96, CLOSED, 78)
+    # a second voice that moves while the theme rests
+    p.tune('second', 32, '-:2 F#4:1 A4:1 -:2 C#4:1 E4:1 D4:2 B3:2 G4:2 D4:2 -:2 A4:1 F#4:1 D4:2 G4:2 E4:2 A4:2 F#4:2 A4:1 -:1', 74)
+    p.tune('second', 64, 'D4:2 F#4:2 A4:2 F#4:2 G4:2 B4:2 A4:2 F#4:2 G4:2 E4:2 D4:2 F#4:2 B4:2 G4:2 A4:4', 78)
+    p.tune('second', 96, 'F#4:2 A4:2 E4:2 C#4:2 D4:2 F#4:2 G4:2 D4:2 F#4:2 A4:2 B4:2 G4:2 A4:2 G4:2 F#4:3 -:1', 84)
+    for at in (2, 34, 98): p.tune('bells', at, 'A5:.5 D6:.5 F#6:1', 60)
+    for at in (60, 124): p.tune('bells', at, 'A5:.5 B5:.5 D6:.5 E6:.5 F#6:1', 56)
+    mix('music_menu', p, {'strings': (STRINGS, -9, -.2, .5), 'choir': (CHOIR, -13, 0, .8), 'bass': (BASS, -7, .15, .15), 'pizz': (PIZZ, -11, -.45, .35), 'cello': (CELLO, -13, .4, .25),
+        'timpani': (TIMPANI, -11, .1, .4), 'shake': (DRUMS, -24, .35, .3), 'swell': (DRUMS, -19, -.1, .5), 'harp': (HARP, -11, .5, .6), 'horn': (HORN, -2, -.1, .45), 'high': (STRINGS, -5, -.3, .5),
+        'trumpet': (TRUMPET, -10, .25, .5), 'second': (HORN, -11, .4, .55), 'bells': (BELLS, -21, .3, .7)}, -17, 2, copy)
 
 
-def match():
-    """Calmer, to play under a whole match: 20 bars, long rests, no loud drum."""
-    p = Piece(84, 20)
-    chords = 'Am F G Am Dm Am E Am F G C Am Dm G C F Dm Am E Am'.split()
+def match(copy):
+    """Forty bars, a third of them without a tune, no cymbals, nothing sudden."""
+    p = Piece(92, 40)
+    chords = OPEN_CHORDS + ['Bm', 'G', 'D/F#', 'A/C#'] * 2 + CLOSED_CHORDS + LIFT_CHORDS + ['Bm', 'G', 'D', 'A', 'G/B', 'Em', 'Asus', 'A']
     for b, c in enumerate(chords):
-        at = b * 4; tones = [hz(n) for n in CHORDS[c].split()]
-        p.add('pad', at, pad(tones, 4 * p.beat)); r = hz(ROOT[c])
-        for s, l, k in ((0, 2, 1), (2.5, .5, 1.5), (3, 1, 1)): p.add('bass', at + s, bass(r * k, l * p.beat, 1 if s == 0 else .6))
-        for s, h, v in ((0, 'd', .9), (1, 't', .4), (1.5, 't', .6), (2, 'd', .6), (3, 't', .6)): p.add('drum', at + s, dum(v) if h == 'd' else tak(v))
-        for s in range(4): p.add('riqq', at + s + .5, riqq(.7, 40))
-        order = (0, 1, 2, 1, 2, 1) if b % 2 else (0, 2, 1, 2, 1, 0)
-        for k, s in enumerate((0, .5, 1, 2, 2.5, 3)): p.add('qanun', at + s, qanun(tones[order[k]] * 2, .3, .9 if k == 0 else .6))
-    p.tune('oud', oud, 0, 'E4:1 A4:1 B4:.5 C5:.5 B4:1  ~A4:2 -:2  B4:.5 A4:.5 G4:1 D4:1 G4:1  A4:2.5 -:1.5')
-    p.tune('oud', oud, 16, 'D5:1 C5:.5 B4:.5 A4:1 F4:1  ~E4:1.5 -:2.5  G#4:.5 A4:.5 B4:1 ~D5:1 B4:1  C5:.5 B4:.5 A4:2 -:1')
-    p.tune('flute', flute, 32, 'C5:3 A4:1 B4:2 D5:1 -:1 E5:3 D5:.5 C5:.5 A4:2 -:2')
-    p.tune('oud', oud, 48, '-:2 D4:.5 F4:.5 A4:1  B4:1 A4:.5 G4:.5 ~D5:1 -:1  E5:1 D5:.5 C5:.5 G4:1 -:1  A4:.5 C5:.5 A4:1 F4:1 -:1')
-    p.tune('oud', oud, 64, 'F4:1 A4:.5 D5:.5 C5:1 A4:1  ~B4:1 A4:1 E4:1 -:1  G#4:.5 B4:.5 D5:.5 C5:.5 B4:1 G#4:1  A4:2.5 -:1.5')
-    p.save('music_match', {'pad': .42, 'bass': .5, 'drum': .28, 'riqq': .06, 'qanun': .3, 'oud': .8, 'flute': .3}, {'oud': .5, 'qanun': .8, 'flute': .8, 'drum': .25, 'bass': 0, 'riqq': .3}, .36)
+        at, tones = b * 4, CHORDS[c].split(); low = key(tones[0]) + 12
+        p.chord('strings', at, c, 4.05, 54)
+        for s, v in ((0, 74), (2, 58), (3.5, 46)): p.note('bass', at + s, low, .9 if s < 3 else .4, v)
+        order = (1, 3, 2, 3, 1, 3, 2, 3) if b % 2 else (1, 2, 3, 2, 1, 2, 3, 2)
+        for s in range(8):
+            if b % 4 == 3 and s > 5: continue
+            p.note('pizz' if 8 <= b < 16 or 24 <= b < 32 else 'harp', at + s / 2, key(tones[order[s]]) + 12, .5 if b >= 8 else 1.2, 66 if s % 4 == 0 else 48)
+        if b % 2 == 0: p.note('timpani', at, low, 1, 50)
+        if b >= 8:
+            for s in (1, 3): p.note('shake', at + s, 54, .2, 44)
+    bits = THEME.split()
+    p.tune('horn', 0, ' '.join(bits[:15]) + ' ', 70)  # four bars of the theme, four of rest
+    p.tune('clarinet', 40, 'F#4:1.5 E4:.5 D4:2 C#4:1.5 D4:.5 E4:2 F#4:3 -:1', 66)
+    p.tune('horn', 64, CLOSED, 72)
+    p.tune('flute', 96, 'F#5:3 E5:.5 D5:.5 C#5:2 A4:2 B4:1 D5:1 G5:1.5 F#5:.5 F#5:3 -:1', 66)
+    p.tune('clarinet', 112, 'E4:1 G4:1 B4:1.5 A4:.5 F#4:3 -:1', 66)
+    p.tune('second', 96, 'D4:4 C#4:4 B3:4 A3:4 B3:4 D4:4 D4:4 E4:4', 60)
+    for at in (22, 94, 138): p.tune('bells', at, 'A5:.5 D6:.5 F#6:1', 46)
+    mix('music_match', p, {'strings': (STRINGS, -8, -.2, .6), 'bass': (BASS, -9, .15, .15), 'pizz': (PIZZ, -10, -.4, .4), 'harp': (HARP, -9, .4, .5), 'timpani': (TIMPANI, -16, .1, .4),
+        'shake': (DRUMS, -29, .35, .3), 'horn': (HORN, -4, -.1, .6), 'clarinet': (CLARINET, -6, .2, .5), 'flute': (FLUTE, -6, .25, .55), 'second': (HORN, -13, -.4, .6), 'bells': (BELLS, -24, .3, .7)}, -19, 5, copy)
 
 
 if __name__ == '__main__':
-    menu(); match()
+    copy = sys.argv[1] if len(sys.argv) > 1 else None
+    menu(copy); match(copy)

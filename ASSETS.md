@@ -62,7 +62,7 @@
 `room_left.png` و`room_right.png`: امتداد الأوضة يمين وشمال للموبايلات العريضة، بيعملهم `Tools/make_room_sides.py` من صورة المشهد المعتمدة نفسها. `main_menu_bg.png` بتتمد بالعرض بمراية من الجنبين في الكود.
 
 ملفات `theme_*` (رسمة قلب البورد لكل ثيم) بيعملها `Tools/make_themes.py`، و`table_*` (الطرابيزة بحرف كل ثيم) بيعملها `Tools/make_table.py` من صورة الغرفة المعتمدة: `general` و`alexandria` و`cairo` و`aswan`.
-ملفات `music_*` بيعملها `Tools/make_music.py`.
+ملفات `music_*.ogg` بيعملها `Tools/make_music.py`: لحن أصلي متكتب في الملف نفسه، ومعزوف بعيّنات FluidR3 GM ‏(Frank Wen، رخصة MIT).
 ملفات `power_*` (الكروت المساعدة، 440×480 والاسم بيتكتب من الكود) و`icon_shield` و`icon_ticket` و`icon_music` و`icon_jail` و`court_card` بيعملها `Tools/make_cards.py`.
 `pawn_sports_car` مش مستعملة: شكلها قريب من عربية ماركة حقيقية. العربية الفاخرة هي `pawn_limousine`.
 ملفات `ride_*` (وسايل النقل من غير القاعدة والعجل بيلف) بيعملها `Tools/make_rides.py` من القطع المعتمدة نفسها.
