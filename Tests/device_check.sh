@@ -51,6 +51,26 @@ fi
 shot 1-menu
 W=$(python3 -c "from PIL import Image;print(Image.open('shots/1-menu.png').width)"); H=1080; C=$((W/2+30))
 SIDE=$((W/4)); [ $SIDE -lt 475 ] && SIDE=475; [ $SIDE -gt 560 ] && SIDE=560
+if [ -n "$ONLINE" ]; then
+  # A real room on the real service: the phone joins a script's room, becomes its
+  # host when the script leaves, and plays a match with the script as a guest.
+  python3 -I Tests/online_player.py shots/code.txt > shots/player.txt 2>&1 &
+  write() { adb shell input text "$1"; sleep 2; adb shell input keyevent 66; sleep 3; }
+  half=$((C-SIDE))
+  tap $((half-256)) 916; sleep 4; shot 1-online
+  tap $half 284; sleep 4; shot 2-keyboard; write Omar
+  tap $half 424; sleep 8; shot 3-own-room
+  tap $((half-288)) 71; sleep 4
+  tap $half 610; sleep 4; write "$(cat shots/code.txt)"; shot 4-code
+  tap $half 740; sleep 7; shot 5-joined
+  sleep 14; shot 6-now-host
+  tap $half 861; sleep 12; shot 7-match
+  for n in $(seq 8); do tap $((W-229)) 1004; sleep 8; shot 8-turn$n; done
+  echo "alive: $(adb shell pidof $APP)"
+  wait %1; sed 's/^/PLAYER /' shots/player.txt
+  adb logcat -d | grep -E " E Unity|Exception|FATAL" | cut -c1-260 | head -40
+  exit 0
+fi
 adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8
 tap $((C-SIDE+78)) 96; sleep 4; shot 1a-store      # the store and back
 tap $((C-790)) 78; sleep 4

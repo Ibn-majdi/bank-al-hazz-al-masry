@@ -13,7 +13,7 @@ namespace BankAlHazz.UI
     /// </summary>
     public static class OnlineConfig
     {
-        public const string ProjectId = ""; // from cloud.unity.com: project settings, Project ID
+        public const string ProjectId = "dc13dd57-7010-4eb2-95e6-e93c5c5dbdb1"; // from cloud.unity.com: project settings, Project ID
         public static bool Ready => ProjectId.Length > 0;
     }
 
@@ -41,7 +41,26 @@ namespace BankAlHazz.UI
             }, done);
 
         public void Join(string code, Dictionary<string, string> mine, Action<LobbyReply> done) =>
-            Send("POST", "joinbycode", () => new Dictionary<string, object> { { "lobbyCode", code }, { "player", Me(mine) } }, done);
+            Send("POST", "joinbycode", () => new Dictionary<string, object> { { "lobbyCode", code }, { "player", Me(mine) } }, reply =>
+            {
+                if (reply.Error == "e_already") runner.StartCoroutine(FindMine(code, reply, done)); else done(reply);
+            });
+
+        /// <summary>The reply to an earlier try was lost, so this phone is inside without knowing the room's id.</summary>
+        private IEnumerator FindMine(string code, LobbyReply otherwise, Action<LobbyReply> done)
+        {
+            List<object> ids;
+            using (var request = Request("GET", Rooms + "joined", null))
+            {
+                request.SetRequestHeader("Authorization", "Bearer " + token);
+                yield return request.SendWebRequest();
+                ids = MiniJson.Parse(request.downloadHandler.text) as List<object>;
+            }
+            LobbyReply found = null;
+            for (int i = 0; ids != null && i < ids.Count && found == null; i++)
+                yield return Run("GET", ids[i] as string, null, r => { if (r.Lobby != null && r.Lobby.Code == code) found = r; }, 0);
+            done(found ?? otherwise);
+        }
 
         public void Get(string lobbyId, int known, Action<LobbyReply> done) => Send("GET", lobbyId, null, done, known);
 
