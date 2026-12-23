@@ -72,7 +72,7 @@ static class OnlineRun
         for (int i = 1; i < count; i++)
         {
             var p = phones[i];
-            while (p.Room == null) { bool back = false; RoomSession.Join(p.Net, phones[0].Room.Code.ToLower(), new SeatPlan { Name = names[i], Avatar = MenuScreen.Avatars[i], Vehicle = Account.Store.Where(v => v.Shelf == StoreShelf.Vehicles).ElementAt(i + 2).Id, Cards = "xa" }, (r, e) => { p.Room = r; back = true; }); Until(() => back, "join"); if (p.Room == null && cloud.Room(phones[0].Room.Code).Member("p" + i) != null) { back = false; RoomSession.Return(p.Net, "id0", (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); } }
+            while (p.Room == null) { bool back = false; RoomSession.Join(p.Net, phones[0].Room.Code.ToLower(), new SeatPlan { Name = names[i], Avatar = MenuScreen.Avatars[i], Vehicle = Account.Store.Where(v => v.Shelf == StoreShelf.Vehicles).ElementAt(i + 2).Id, Cards = "xa" }, (r, e) => { p.Room = r; back = true; }); Until(() => back, "join"); if (p.Room == null && cloud.Room(phones[0].Room.Code).Member("p" + i) != null) { back = false; RoomSession.Return(p.Net, phones[0].Room.LobbyId, (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); } }
         }
         Until(() => phones[0].Room.Members.Count == count, "everyone in the room");
         phones[0].Room.Set("minutes", 15); if (count < 4) phones[0].Room.Set("ai", 1);
@@ -104,7 +104,7 @@ static class OnlineRun
             if (changed && !returned && frame > awayAt + 2500 && story is "rejoin" or "badnet" or "hostrejoin" && changed && !returned && frame > awayAt + 2500)
             {
                 var p = phones[story == "hostrejoin" ? 0 : 1]; returned = true; p.Net.Offline = false; p.Room = null;
-                while (p.Room == null) { bool back = false; RoomSession.Return(p.Net, "id0", (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); }
+                while (p.Room == null) { bool back = false; RoomSession.Return(p.Net, phones[story == "hostrejoin" ? 1 : 0].Room.LobbyId, (r, e) => { p.Room = r; back = true; }); Until(() => back, "return"); }
                 p.Gone = false; Open(p); Frame();
             }
             foreach (var p in phones)

@@ -98,7 +98,7 @@ void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? 
 string Kind(Transform d)
 {
     bool Has(string n) => World.Active(new[] { d }).Any(t => t.gameObject.name == n);
-    if (Has("icon_trophy")) return "99-winner"; if (Has("hand")) return "16-hand"; if (Has("money_set")) return "11-auction"; if (Has("tap") || Has("chance_card") || Has("community_card")) return "09-card";
+    if (Has("icon_trophy")) return "99-winner"; if (Has("hand")) return "16-hand"; if (Has("money_set")) return "11-auction"; if (Has("tap") || Has("court_card") || Has("community_card")) return "09-card";
     if (Has("window")) return asking() && !World.Active(new[] { d }).Any(t => t.gameObject.GetComponent<Text>()?.text.Contains(ArabicShaper.Shape(Localization.Get("owner"))) == true) ? "07-city" : "12-city-manage";
     return Has("face_banker_concept") ? "13-scores" : "14-my-cities";
     bool asking() => (bool)Field("choiceOpen");

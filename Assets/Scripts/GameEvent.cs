@@ -1,6 +1,6 @@
 namespace BankAlHazz
 {
-    public enum GameEventKind { Dice, Move, Money, Card, Jailed, StayInJail, LeftJail, Bankrupt, Power }
+    public enum GameEventKind { Dice, Move, Money, Card, Jailed, MissedTurn, Bankrupt, Power }
 
     /// <summary>
     /// One thing that happened in the match, in order. The rules resolve a roll
@@ -16,7 +16,7 @@ namespace BankAlHazz
         public int From, To;       // Move: board squares
         public bool Backwards;     // Move
         public int Die1, Die2;     // Dice
-        public bool IsChance;      // Card: Chance (true) or Community Chest (false)
+        public bool IsLuck;        // Card: luck (true) or the court (false)
         public char Power;         // Power: a helper card that just worked (Amount: the rent it changed)
         public string TextAr, TextEn;
     }

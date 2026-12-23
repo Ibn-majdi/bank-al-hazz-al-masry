@@ -56,7 +56,7 @@ namespace BankAlHazz
     /// </summary>
     public class RoomSession : IMatchLink
     {
-        public const string Protocol = "2";
+        public const string Protocol = "3";
         private const int PageLength = 1800, MaxPages = 13;
         private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
         private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry

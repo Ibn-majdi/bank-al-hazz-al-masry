@@ -43,9 +43,9 @@ namespace BankAlHazz.Tests
         {
             var types = NewBoard(size).Squares.Select(s => s.Type).ToList();
             Assert.Contains(SquareType.Go, types);
-            Assert.Contains(SquareType.JailJustVisiting, types);
+            Assert.Contains(SquareType.Jail, types);
             Assert.Contains(SquareType.FreeParking, types);
-            Assert.Contains(SquareType.GoToJail, types);
+            Assert.Contains(SquareType.Lounge, types);
         }
 
         [Theory]
@@ -115,9 +115,30 @@ namespace BankAlHazz.Tests
             var b = new Board();
             b.Build(size);
             Assert.Equal(SquareType.Go, b.GetSquare(0).Type);
-            Assert.Equal(SquareType.JailJustVisiting, b.GetSquare(size / 4).Type);
+            Assert.Equal(SquareType.Jail, b.GetSquare(size / 4).Type);
             Assert.Equal(SquareType.FreeParking, b.GetSquare(size / 2).Type);
-            Assert.Equal(SquareType.GoToJail, b.GetSquare(size * 3 / 4).Type);
+            Assert.Equal(SquareType.Lounge, b.GetSquare(size * 3 / 4).Type);
+        }
+
+        [Theory]
+        [InlineData(28)]
+        [InlineData(32)]
+        [InlineData(40)]
+        public void EverySideHasOneCardSquareAndEachCourtFacesALuckSquare(int size)
+        {
+            var b = NewBoard(size);
+            int side = size / 4;
+            var cards = b.Squares.Where(q => q.Type == SquareType.Luck || q.Type == SquareType.Court).ToList();
+            Assert.Equal(new[] { 0, 1, 2, 3 }, cards.Select(q => q.Index / side));
+            Assert.Equal(2, cards.Count(q => q.Type == SquareType.Luck));
+            foreach (var q in cards)
+            {
+                // straight across the board: the same distance from the ends, counted from the other side
+                int across = (q.Index / side + 2) % 4 * side + side - q.Index % side;
+                Assert.NotEqual(q.Type, b.GetSquare(across).Type);
+                Assert.Contains(b.GetSquare(across), cards);
+            }
+            Assert.Single(b.Squares, q => q.Type == SquareType.Jail);
         }
     }
 }

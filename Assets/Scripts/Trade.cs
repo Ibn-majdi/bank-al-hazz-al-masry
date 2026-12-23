@@ -3,20 +3,18 @@ using UnityEngine;
 
 namespace BankAlHazz
 {
-    /// <summary>One side of a trade offer: cash + deeds + jail-free cards.</summary>
+    /// <summary>One side of a trade offer: cash + deeds.</summary>
     [System.Serializable]
     public class TradeOffer
     {
         public Player From;
         public int Cash;
         public List<Property> Properties = new List<Property>();
-        public int JailFreeCards;
 
         public bool IsValid()
         {
             if (From == null) return false;
             if (Cash < 0 || Cash > From.Cash) return false;
-            if (JailFreeCards < 0 || JailFreeCards > From.GetOutOfJailFreeCards) return false;
             foreach (var p in Properties)
             {
                 if (p.Owner != From) return false;
@@ -27,8 +25,8 @@ namespace BankAlHazz
     }
 
     /// <summary>
-    /// Structured trading (Hasbro): money, properties and Get Out of Jail Free
-    /// cards only — never buildings, never player loans, no unenforceable
+    /// Structured trading (Hasbro): money and properties
+    /// only — never buildings, never player loans, no unenforceable
     /// promises (e.g. rent immunity). Offers have a ~20 s response timer and
     /// a counter-offer must change the offer. Trading is allowed while in
     /// debt — it is the last chance to avoid bankruptcy.
@@ -86,9 +84,7 @@ namespace BankAlHazz
             if (!newA.IsValid() || !newB.IsValid()) return false;
             bool same = newA.Cash == OfferA.Cash && newB.Cash == OfferB.Cash
                 && newA.Properties.Count == OfferA.Properties.Count
-                && newB.Properties.Count == OfferB.Properties.Count
-                && newA.JailFreeCards == OfferA.JailFreeCards
-                && newB.JailFreeCards == OfferB.JailFreeCards;
+                && newB.Properties.Count == OfferB.Properties.Count;
             if (same) return false;
             OfferA = newA;
             OfferB = newB;
@@ -99,7 +95,7 @@ namespace BankAlHazz
 
         private static void Execute(TradeOffer give, TradeOffer receive)
         {
-            // give.From gives cash/deeds/cards to receive.From
+            // give.From gives cash/deeds to receive.From
             give.From.Pay(give.Cash);
             receive.From.Receive(give.Cash);
             foreach (var p in give.Properties)
@@ -108,8 +104,6 @@ namespace BankAlHazz
                 p.Owner = receive.From;
                 receive.From.Properties.Add(p);
             }
-            give.From.GetOutOfJailFreeCards -= give.JailFreeCards;
-            receive.From.GetOutOfJailFreeCards += give.JailFreeCards;
         }
     }
 }

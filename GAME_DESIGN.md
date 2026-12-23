@@ -47,7 +47,7 @@ polished, animated, competitive, room-based online play.
 | Solo mode | 2 players vs AI. Timed 15 / 30 / 45 / 60 min, player picks duration before start. Computer is banker automatically. |
 | Online mode | Rooms inside the game, invite / code. Up to 4 players. Bank is virtual, not a player seat. Classic open (1 hour+, players decide). |
 | Board | Selectable 28 / 32 / 40 squares. Room creator chooses. |
-| Rules | Hasbro classic (see §4). Start 1500 EGP, GO 200 EGP, jail fine 50 EGP. |
+| Rules | Hasbro classic (see §4). Start 1500 EGP, GO 200 EGP, jail = miss one turn. |
 | Monetization | Free with in-app purchases: characters/pieces, board skins, in-game currency — all of them. |
 | Tokens | Transport means only, cosmetic, no gameplay advantage. Starting free token: bicycle. Store: normal car, luxury car, electric scooter, tuk-tuk, private plane — each with its own movement animation. Bundle = piece shape + player avatar. |
 | Avatars | Famous Egyptian (mostly) / Arab characters. |
@@ -87,8 +87,7 @@ polished, animated, competitive, room-based online play.
 - Full board: 40 squares / 28 buyable: 22 streets in 8 colour groups,
   4 transports, 2 utilities.
 - Smaller boards (28 / 32): remove **whole colour groups only**, keep the
-  4 corners + transports + utilities, keep 2 Chance + 2 Community Chest
-  spaces. There is no official 28- or 32-square board — these are derived
+  4 corners + transports + utilities, keep 2 Luck + 2 Court squares. There is no official 28- or 32-square board — these are derived
   from classic ratios and must be playtested. Starting cash is 1500 on
   every board (owner, 23 Dec 2026).
 - Street price ladder (EGP, same numerals as classic $):
@@ -111,6 +110,7 @@ polished, animated, competitive, room-based online play.
 - Utilities: 150 EGP each; rent 4× dice roll (1 owned) / 10× dice roll (both).
 - Taxes: Income Tax flat 200 EGP; Luxury Tax 100 EGP. Free Parking: nothing
   (no jackpot by default).
+- Gains: two Gift squares pay 100 EGP; the Airport Lounge corner pays 200 EGP.
 
 ### 4.3 Building
 - Build only on streets, only when you own the **full colour set** and no
@@ -126,37 +126,31 @@ polished, animated, competitive, room-based online play.
   hotel is sold whole, for half of everything paid for it (its houses included).
 - Direct hotel upgrade (skipping houses) is NOT allowed.
 
-### 4.4 Jail
-- In via: landing on Go to Jail, a Go to Jail card, or 3 doubles in a row.
-  Move directly, do not pass GO, do not collect 200 EGP, turn ends.
-- Landing on the Jail space normally = Just Visiting, nothing happens.
-- Out: (a) roll doubles on any of your next 3 turns — move, no extra roll;
-  (b) play a Get Out of Jail Free card; (c) pay **50 EGP** fine before rolling.
-- Forced exit: fail to roll doubles by your 3rd turn → pay 50 EGP and move.
-- In Jail you may still collect rent, trade, build, mortgage, bid.
-- Quick Jail (15/30-min matches): must exit on your next turn.
+### 4.4 Jail (owner's rule, 23 Dec 2026; replaces the Hasbro one)
+- One jail on the board: the dark corner after GO. There is no "Go to Jail"
+  corner; its place is the Airport Lounge (§4.2).
+- In: landing on the jail, the court card that sends you there, or 3 doubles
+  in a row. No 200 EGP on the way, and the turn is over.
+- The player's **next turn is missed**. With two players the free one plays
+  twice in a row. After that the player rolls as usual: no fine, no doubles.
+- The Jail Key helper card, played before ending the turn, saves the next turn.
+- In jail you still collect rent, build, mortgage and bid.
 
-### 4.5 Chance and Community Chest
-- 16 cards per deck; 3 spaces each on the 40-board (2 each on smaller boards).
-- Chance: movement cards (Advance to GO / nearest transport ×2 / nearest
-  utility / Go Back 3 / Go to Jail), money cards, repairs ($25/house,
-  $100/hotel), Get Out of Jail Free.
-- Community Chest: mostly money in/out, Advance to Go, Go to Jail, repairs
-  ($40/house, $115/hotel), Get Out of Jail Free. Use the 2021 Hasbro
-  community-flavour rewrite as the localisation template (neighbourhood
-  iftar / street mawlid / helping neighbours / school fundraiser), keeping
-  the 16 mechanics exactly, rewritten in Egyptian/Arabic terms.
-- One Get Out of Jail Free per deck; kept until used/traded, then returned
-  to the bottom of the deck.
+### 4.5 Your Luck and the Court (owner's rule, 23 Dec 2026)
+- Two squares each, one card square on every side; each court faces a luck
+  square across the board, on every board size.
+- **Your Luck** (`LuckDeck.cs`, 14 cards): only good: gifts, prizes,
+  achievements. **The Court** (`CourtDeck.cs`, 14 cards): only bad: fines,
+  taxes, cases, one card to jail. Texts and amounts are proposals, easy to edit.
 
 ### 4.6 Trading, auctions, mortgages
 - **Auction is mandatory:** if you land on an unowned property and decline
   to buy at the printed price, the Banker immediately auctions it. Any
   player may bid, including the decliner. 20–30 s timer, minimum increment
   10 EGP.
-- **Trading:** any time; trade **money, properties, Get Out of Jail Free
-  cards only** — never buildings (sell first), never player loans. Structured
-  offers only (cash + deeds + jail cards, both sides); no unenforceable
+- **Trading:** any time; trade **money and properties
+  only** — never buildings (sell first), never player loans. Structured
+  offers only (cash + deeds, both sides); no unenforceable
   promises. Mortgaged deeds can be traded.
 - **Mortgage:** only unimproved property; sell all buildings in the group
   first (half price). Mortgage value = **half the printed price**; no rent
@@ -165,8 +159,6 @@ polished, animated, competitive, room-based online play.
 ### 4.7 Doubles
 - Roll two dice, move the total. Doubles: resolve the space, roll again.
 - **Third successive doubles = directly to Jail**, no move.
-- Doubles to exit Jail do not give an extra roll; doubles after paying the
-  fine / using a jail card do.
 
 ### 4.8 Bankruptcy and winning
 - Bankrupt if you owe more than you can raise after selling buildings
@@ -185,9 +177,9 @@ polished, animated, competitive, room-based online play.
 
 | Match | Ruleset | End |
 |---|---|---|
-| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses; Quick Jail; auctions ON; 35 s turn timer | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
-| 30 min (solo / 4p Quick) | Same hybrid, or deal 3 deeds free; hotel after 3; Quick Jail; 45–60 s turns | Clock → finish round → richest. Or first bankruptcy ends it. |
-| 45 min (4p Standard) | Classic building (4 houses), classic Jail, 60 s turns; optional 2 paid dealt deeds | Clock → finish round → richest; or last-player-standing if near. |
+| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses; auctions ON; 35 s turn timer | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
+| 30 min (solo / 4p Quick) | Same hybrid, or deal 3 deeds free; hotel after 3; 45–60 s turns | Clock → finish round → richest. Or first bankruptcy ends it. |
+| 45 min (4p Standard) | Classic building (4 houses), 60 s turns; optional 2 paid dealt deeds | Clock → finish round → richest; or last-player-standing if near. |
 | 60 min (4p Classic) | Full classic; 60 s turns; no dealt deeds | Last-player-standing first; otherwise clock → richest. |
 
 - Turn timer default **60 s** (35 s in 15-min Quick), paused during auctions
@@ -198,7 +190,7 @@ polished, animated, competitive, room-based online play.
 
 ### 4.10 House rules (NOT defaults)
 Do NOT enable by default: Free Parking jackpot, $400/double GO, player
-loans, full-price house resale, skipping Chance/Community Chest/tax spaces,
+loans, full-price house resale, skipping Luck/Court/tax spaces,
 direct hotel upgrades. These may be offered only as clearly-labelled
 House Rules toggles. Do NOT copy Monopoly GO! (solo progression, no
 bankruptcy win).
@@ -272,6 +264,6 @@ price ladder in §4.2):
 | إيجار دوبل | أول إيجار تاخده يبقى الضعف | قبل أو بعد الزهر |
 | رمية تانية | رمية زيادة في نفس الدور | بعد الزهر |
 | اختار خطوتك | حركة 1 لـ 6 خانات بدل الزهر | قبل الزهر |
-| مفتاح السجن | خروج من غير دفع | في السجن |
+| مفتاح السجن | خروج فورًا، والدور الجاي ما يفوتش | في السجن، قبل إنهاء الدور |
 
 كارتين لكل لاعب في أول الماتش، ولحد كارتين زيادة من الاستور، وكارت واحد في الدور. الكارت اللي جه من الاستور وما اتلعبش بيرجع لصاحبه.

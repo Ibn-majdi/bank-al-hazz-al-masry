@@ -23,10 +23,8 @@ namespace BankAlHazz
         public int Position;
         public bool IsBankrupt;
 
-        // Jail state
+        /// <summary>In jail: the next turn is missed.</summary>
         public bool InJail;
-        public int JailTurns;
-        public int GetOutOfJailFreeCards;
 
         // Helper cards: the hand, and those played that still wait for their moment.
         public string Cards = "";
@@ -120,8 +118,7 @@ namespace BankAlHazz
         }
 
         /// <summary>
-        /// Move N squares, wrapping around the board. Steps may be NEGATIVE:
-        /// the Chance deck has a "Go Back 3 Spaces" card (GAME_DESIGN §4.5).
+        /// Move N squares, wrapping around the board. Steps may be negative.
         /// </summary>
         /// <returns>True if the move passed or landed on GO (forward only).</returns>
         public bool Move(int steps, int boardSize)

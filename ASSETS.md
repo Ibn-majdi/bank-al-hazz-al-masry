@@ -28,8 +28,8 @@
 |---|---|
 | `city_card_frame.png` | قالب كارت المدينة المربع الفاضي |
 | `city_art_alexandria.png` | صورة مدينة إسكندرية: قلعة قايتباي، من غير شخصيات |
-| `chance_card.png` | كارت الحظ بعلامة استفهام |
-| `community_card.png` | كارت الصندوق بصندوق كنز |
+| `chance_card.png` | كارت بعلامة استفهام؛ مش ظاهر في اللعبة، و`court_card` معمول منه |
+| `community_card.png` | كارت «حظك» بصندوق كنز |
 | `game_logo.png` | شعار اللعبة من غير حروف، الاسم يتكتب في Unity |
 
 ## الفلوس والمباني
@@ -63,7 +63,7 @@
 
 ملفات `theme_*` (رسمة قلب البورد لكل ثيم) بيعملها `Tools/make_themes.py`، و`table_*` (الطرابيزة بحرف كل ثيم) بيعملها `Tools/make_table.py` من صورة الغرفة المعتمدة: `general` و`alexandria` و`cairo` و`aswan`.
 ملفات `music_*` بيعملها `Tools/make_music.py`.
-ملفات `power_*` (الكروت المساعدة، 440×480 والاسم بيتكتب من الكود) و`icon_shield` و`icon_ticket` و`icon_music` بيعملها `Tools/make_cards.py`.
+ملفات `power_*` (الكروت المساعدة، 440×480 والاسم بيتكتب من الكود) و`icon_shield` و`icon_ticket` و`icon_music` و`icon_jail` و`court_card` بيعملها `Tools/make_cards.py`.
 `pawn_sports_car` مش مستعملة: شكلها قريب من عربية ماركة حقيقية. العربية الفاخرة هي `pawn_limousine`.
 ملفات `ride_*` (وسايل النقل من غير القاعدة والعجل بيلف) بيعملها `Tools/make_rides.py` من القطع المعتمدة نفسها.
 

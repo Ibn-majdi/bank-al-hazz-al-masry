@@ -93,6 +93,62 @@ def note():
     return shrink(puff(mask(256, 256, shape), (44, 98, 214), 13))
 
 
+def jail():
+    """A barred window in a stone arch, with a padlock."""
+    def arch(d, inset):
+        a = inset * K
+        d.rounded_rectangle([20 * K + a, 8 * K + a, 236 * K - a, 248 * K - a], max(8 * K, 96 * K - a), fill=255)
+        d.rounded_rectangle([20 * K + a, 130 * K, 236 * K - a, 248 * K - a], 14 * K, fill=255)
+    a = puff(mask(256, 256, lambda d: arch(d, 0)), (150, 162, 188), 16)
+    a = over(a, puff(mask(256, 256, lambda d: arch(d, 30)), (22, 30, 62), 8, .1))
+    inside = mask(256, 256, lambda d: arch(d, 24))
+    def bars(d):
+        for x in (74, 110, 146, 182): d.rounded_rectangle([(x - 9) * K, 20 * K, (x + 9) * K, 236 * K], 9 * K, fill=255)
+    a = over(a, puff(mask(256, 256, bars) * (inside > .5), (205, 214, 232), 9, .8))
+    a = over(a, puff(mask(256, 256, lambda d: d.rounded_rectangle([44 * K, 104 * K, 212 * K, 122 * K], 6 * K, fill=255)), (205, 214, 232), 9, .8))
+    def shackle(d): d.arc([98 * K, 112 * K, 158 * K, 188 * K], 180, 360, fill=255, width=13 * K); d.rectangle([98 * K, 148 * K, 111 * K, 172 * K], fill=255); d.rectangle([145 * K, 148 * K, 158 * K, 172 * K], fill=255)
+    a = over(a, puff(mask(256, 256, shackle), (235, 238, 246), 6))
+    a = over(a, puff(mask(256, 256, lambda d: d.rounded_rectangle([82 * K, 160 * K, 174 * K, 230 * K], 14 * K, fill=255)), GOLD, 13))
+    return shrink(over(a, puff(mask(256, 256, lambda d: (d.ellipse([117 * K, 180 * K, 139 * K, 202 * K], fill=255), d.rectangle([123 * K, 192 * K, 133 * K, 216 * K], fill=255))), (70, 42, 10), 4, .1)))
+
+
+def scales(w=330, h=300):
+    """The scales of justice."""
+    c = w / 2
+    def shape(d):
+        e = lambda x, y, r: d.ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill=255)
+        d.rounded_rectangle([(c - 9) * K, 34 * K, (c + 9) * K, 262 * K], 8 * K, fill=255)
+        d.rounded_rectangle([(c - 74) * K, 262 * K, (c + 74) * K, 288 * K], 12 * K, fill=255)
+        d.rounded_rectangle([(c - 42) * K, 242 * K, (c + 42) * K, 270 * K], 12 * K, fill=255)
+        d.rounded_rectangle([42 * K, 54 * K, (w - 42) * K, 72 * K], 9 * K, fill=255)
+        e(c, 28, 20); e(c, 63, 21); e(48, 63, 14); e(w - 48, 63, 14)
+        for x in (58, w - 58):
+            for side in (-1, 1): d.line(pts((x, 66), (x + side * 46, 178)), fill=255, width=7 * K)
+            d.pieslice([(x - 58) * K, 128 * K, (x + 58) * K, 228 * K], 0, 180, fill=255)
+            d.rounded_rectangle([(x - 60) * K, 172 * K, (x + 60) * K, 186 * K], 7 * K, fill=255)
+    return shrink(puff(mask(w, h, shape), (232, 160, 44), 12, .7, .55))
+
+
+def court():
+    """The approved luck card turned red, with the scales in place of its question mark."""
+    im = Image.open(ART + 'chance_card.png').convert('RGBA'); a = np.asarray(im).astype(float)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    blue = np.clip((b - r) / 90, 0, 1)[..., None]
+    lum = (.35 * g + .65 * b)[..., None] / 200
+    a[..., :3] = a[..., :3] * (1 - blue) + np.clip(np.array([186, 34, 46.]) * lum * 1.05 + np.maximum(lum - .95, 0) * 110, 0, 255) * blue
+    # The plate behind the sign, rebuilt from its clean left and right parts.
+    sx, sy = im.width / 725, im.height / 797
+    x0, x1, y0, y1 = int(262 * sx), int(474 * sx), int(142 * sy), int(421 * sy)
+    t = np.linspace(0, 1, x1 - x0)[None, :, None]
+    left, right = (ndi.gaussian_filter1d(a[y0:y1, q - 12:q + 12, :3].mean(1), 6, axis=0)[:, None] for q in (x0 - 14, x1 + 14))
+    patch = left * (1 - t) + right * t
+    soft = np.minimum(1, np.minimum(np.arange(x1 - x0), np.arange(x1 - x0)[::-1]) / 14)[None, :, None] * np.minimum(1, np.minimum(np.arange(y1 - y0), np.arange(y1 - y0)[::-1]) / 5)[:, None, None]
+    a[y0:y1, x0:x1, :3] = a[y0:y1, x0:x1, :3] * (1 - soft) + patch * soft
+    im = Image.fromarray(np.clip(a, 0, 255).round().astype('uint8')); sign = big(scales(), int(310 * sx))
+    paste(im, sign, int(363 * sx), int(287 * sy))
+    return im
+
+
 def tag():
     a = puff(mask(256, 256, lambda d: d.polygon(pts((20, 128), (84, 44), (236, 44), (236, 212), (84, 212)), fill=255)), (52, 172, 104), 16)
     hole = mask(256, 256, lambda d: d.ellipse([62 * K, 108 * K, 102 * K, 148 * K], fill=255))
@@ -167,7 +223,7 @@ def card(colour, draw):
 def big(im, s): return im.resize((s, int(im.height * s / im.width)), Image.LANCZOS)
 
 
-made = {'icon_shield': shield(), 'icon_ticket': ticket(), 'icon_music': note()}
+made = {'icon_shield': shield(), 'icon_ticket': ticket(), 'icon_music': note(), 'icon_jail': jail(), 'court_card': court()}
 for n, im in made.items(): im.save(ART + n + '.png', optimize=True)
 t, l, st = tag(), loop(), steps()
 

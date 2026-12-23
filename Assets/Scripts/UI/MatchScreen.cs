@@ -81,8 +81,8 @@ namespace BankAlHazz.UI
             auction = gameObject.AddComponent<Auction>();
             auction.TimerPaused = true;
             game = gameObject.AddComponent<GameManager>();
-            game.Initialize(board, bank, dice = gameObject.AddComponent<Dice>(), gameObject.AddComponent<ChanceDeck>(),
-                gameObject.AddComponent<CommunityChestDeck>(), auction, gameObject.AddComponent<Trade>());
+            game.Initialize(board, bank, dice = gameObject.AddComponent<Dice>(), gameObject.AddComponent<LuckDeck>(),
+                gameObject.AddComponent<CourtDeck>(), auction, gameObject.AddComponent<Trade>());
             game.ExternalTurnControl = true;
             ai = gameObject.AddComponent<AIManager>();
             ai.Initialize(game, board, bank);
@@ -183,7 +183,7 @@ namespace BankAlHazz.UI
             {
                 Ui.Set(cashTexts[p], p.IsBankrupt ? "-" : Localization.Number(shownCash[p]));
                 Ui.Set(cityTexts[p], p.IsBankrupt ? "-" : p.Properties.Count.ToString());
-                cityIcons[p].GetComponent<Image>().sprite = Ui.Art(p.InJail ? "icon_key" : "icon_house");
+                cityIcons[p].GetComponent<Image>().sprite = Ui.Art(p.InJail ? "icon_jail" : "icon_house");
                 // helper cards that were played and still wait for their moment
                 Ui.Clear(effects[p]);
                 float ex = 0;
@@ -416,7 +416,7 @@ namespace BankAlHazz.UI
 
         // ---- decisions ----------------------------------------------------------------
 
-        private bool choiceOpen, reopen, inCell; // inCell: choosing how to leave jail
+        private bool choiceOpen, reopen;
         private Property lastManaged;
         private MatchAction act; // the decision that Decide just delivered
 
@@ -452,7 +452,7 @@ namespace BankAlHazz.UI
                         Link.Commit(new MatchAction
                         {
                             Choice = c,
-                            Seed = c == MatchAction.Roll || c == MatchAction.StayInJail ? MatchAction.NewSeed() : 0,
+                            Seed = c == MatchAction.Roll ? MatchAction.NewSeed() : 0,
                             SecondsLeft = Mathf.CeilToInt(game.MatchTimeRemaining),
                             LastRound = game.MatchTimeRemaining <= 0 || Link.NearlyFull,
                             Check = game.Fingerprint()
@@ -472,7 +472,7 @@ namespace BankAlHazz.UI
                 waited += Time.deltaTime;
                 yield return null;
             }
-            choiceOpen = canManage = inCell = false;
+            choiceOpen = canManage = false;
             if (mine) dialogs.Close();
             if (Link.Behind > 6) CatchUp(true);
             if (act.Check != game.Fingerprint()) yield return StartOver();
@@ -548,7 +548,7 @@ namespace BankAlHazz.UI
         /// <summary>The computer's helper card if it wants one now, or its ordinary choice.</summary>
         private string Computer(Player p, string otherwise) => ai.CardToPlay(p) ?? otherwise;
 
-        private void OpenHand() => dialogs.ShowHand(me, choiceOpen && (canManage || inCell), CanPlay, game.CurrentPlayer == me ? SquareAhead : (Func<int, string>)null, Pick);
+        private void OpenHand() => dialogs.ShowHand(me, choiceOpen && canManage, CanPlay, game.CurrentPlayer == me ? SquareAhead : (Func<int, string>)null, Pick);
 
         private string SquareAhead(int steps)
         {
@@ -608,6 +608,8 @@ namespace BankAlHazz.UI
             return MatchAction.IsCard(act.Choice, out card, out steps) && card != PowerCards.Steps && card != PowerCards.RollAgain;
         }
 
+        private const string Key = "kk"; // MatchAction.Card + PowerCards.JailKey
+
         private IEnumerator AskMain(Player p, string status, object[] button, string main, string computer, float think)
         {
             bool first = true;
@@ -616,7 +618,10 @@ namespace BankAlHazz.UI
                 if (p == me)
                 {
                     canManage = true;
-                    Panel(status, button);
+                    // From jail the key is offered beside the end of the turn.
+                    string now = p.InJail ? Localization.Get("jail_note") : status;
+                    if (CanPlay(Key)) Panel(now, button, Option("card_k", Key, UITheme.Primary700, "icon_key"));
+                    else Panel(now, button);
                     if (reopen) OpenCity(lastManaged);
                     reopen = false;
                 }
@@ -675,6 +680,7 @@ namespace BankAlHazz.UI
                 yield return Turn(game.CurrentPlayer);
                 if (!game.MatchRunning || me.IsBankrupt && !Link.Online) break;
                 game.EndTurn();
+                yield return Replay(); // whoever sits in jail misses this turn
             }
             CatchUp(false);
             yield return GoTo(false);
@@ -700,22 +706,14 @@ namespace BankAlHazz.UI
             string status = human ? Localization.Get("your_turn") : Localization.Format("turn_of", p.DisplayName);
             if (!human) { Panel(status); yield return Ui.Wait(.5f); }
 
-            if (p.InJail) yield return LeaveJailEarly(p);
-
             string again = null;
             while (true)
             {
                 while (game.CanRoll && game.CurrentPlayer == p)
                 {
-                    bool walked = false;
-                    if (act == null || act.Choice != MatchAction.StayInJail || !p.InJail || again != null)
-                    {
-                        yield return AskMain(p, again != null ? Localization.Get(again) : status,
-                            Option("roll_dice", MatchAction.Roll, UITheme.Primary600, "icon_dice"), MatchAction.Roll, MatchAction.Roll, .6f);
-                        walked = act.Choice.StartsWith(MatchAction.Card + PowerCards.Steps);
-                    }
-                    act = null;
-                    if (!walked) game.RollDice();
+                    yield return AskMain(p, again != null ? Localization.Get(again) : status,
+                        Option("roll_dice", MatchAction.Roll, UITheme.Primary600, "icon_dice"), MatchAction.Roll, MatchAction.Roll, .6f);
+                    if (!act.Choice.StartsWith(MatchAction.Card + PowerCards.Steps)) game.RollDice();
                     yield return Replay();
                     if (p.IsBankrupt || !game.MatchRunning) yield break;
                     yield return OfferLanding(p);
@@ -732,30 +730,6 @@ namespace BankAlHazz.UI
                 int before = p.Cash;
                 ai.BuildPhase(p);
                 if (p.Cash != before) { News("built", p, null, p.Cash - before); Sync(); yield return Ui.Wait(.7f); }
-            }
-        }
-
-        private IEnumerator LeaveJailEarly(Player p)
-        {
-            bool canPay = p.CanAfford(GameConfig.JailFine), hasCard = p.GetOutOfJailFreeCards > 0;
-            string key = MatchAction.Card + PowerCards.JailKey;
-            if (p == me)
-            {
-                var options = new List<object[]> { Option("roll_dice", MatchAction.StayInJail, UITheme.Primary600, "icon_dice") };
-                if (canPay) options.Add(Option("pay_fine", MatchAction.PayFine, UITheme.Success));
-                if (hasCard) options.Add(Option("use_card", MatchAction.UseCard, UITheme.Gold600));
-                if (CanPlay(key)) options.Add(Option("card_k", key, UITheme.Primary700, "icon_key"));
-                inCell = true;
-                Panel(Localization.Get("in_jail"), options.ToArray());
-            }
-            yield return Decide(p, c => c == MatchAction.StayInJail || c == MatchAction.PayFine && canPay || c == MatchAction.UseCard && hasCard || c == key && CanPlay(c),
-                () => CanPlay(key) ? key : hasCard ? MatchAction.UseCard : p.Cash > 500 ? MatchAction.PayFine : MatchAction.StayInJail, MatchAction.StayInJail, .5f);
-
-            if (act.Choice == key) yield return PlayPower(p);
-            else if (act.Choice == MatchAction.PayFine && game.PayJailFine() || act.Choice == MatchAction.UseCard && game.UseJailFreeCard())
-            {
-                News("left_jail", p);
-                yield return Replay();
             }
         }
 
@@ -862,9 +836,9 @@ namespace BankAlHazz.UI
                     case GameEventKind.Card:
                         bool closed = false;
                         Sfx.Play("card");
-                        string deck = Localization.Get(e.IsChance ? "chance" : "community_chest");
+                        string deck = Localization.Get(e.IsLuck ? "luck" : "court");
                         News("drew", e.Player, deck + ": " + Localization.Pick(e.TextAr, e.TextEn), brief: deck);
-                        dialogs.ShowCard(e.IsChance, Localization.Pick(e.TextAr, e.TextEn), () => closed = true);
+                        dialogs.ShowCard(e.IsLuck, Localization.Pick(e.TextAr, e.TextEn), () => closed = true);
                         for (float t = 0; t < 3.2f && !closed && !Ui.Fast; t += Time.deltaTime) yield return null;
                         dialogs.Close();
                         break;
@@ -889,13 +863,11 @@ namespace BankAlHazz.UI
                         room.Unhappy(e.Player, "say_jailed");
                         yield return Ui.Wait(1f);
                         break;
-                    case GameEventKind.StayInJail:
-                        News("stays", e.Player);
-                        yield return Ui.Wait(.6f);
-                        break;
-                    case GameEventKind.LeftJail:
-                        News("left_jail", e.Player);
-                        Sfx.Play("key");
+                    case GameEventKind.MissedTurn:
+                        yield return GoTo(false);
+                        News("missed", e.Player);
+                        room.Unhappy(e.Player, "say_missed");
+                        yield return Ui.Wait(1.3f);
                         RefreshHud();
                         break;
                     case GameEventKind.Power:

@@ -68,7 +68,7 @@ namespace BankAlHazz
 
             // Smaller boards: drop WHOLE colour groups only (GAME_DESIGN §4.2),
             // keeping the 4 corners, all 4 transports, both utilities, both
-            // taxes and all 6 card squares. The classic group sizes are
+            // taxes, both gifts and all 4 card squares. The classic group sizes are
             // Brown 2, LightBlue 3, Pink 3, Orange 3, Red 3, Yellow 3,
             // Green 3, DarkBlue 2 — so the arithmetic only works for a few
             // combinations:
@@ -94,14 +94,18 @@ namespace BankAlHazz
                 kept.Add(sq);
             }
 
-            // Removing groups shifts everything after them, so Jail, Parking and
-            // Go To Jail would drift off the corners. Put the four corners back
-            // on the corners; every other square keeps its order.
-            var corners = kept.FindAll(q => q.Type == SquareType.Go || q.Type == SquareType.JailJustVisiting
-                || q.Type == SquareType.FreeParking || q.Type == SquareType.GoToJail);
-            kept.RemoveAll(corners.Contains);
-            for (int i = 0; i < corners.Count; i++)
-                kept.Insert(i * size / 4, corners[i]);
+            // Removing groups shifts everything after them. Put the corners back on
+            // the corners, and one card square on every side: each court faces a luck
+            // square across the board. Every other square keeps its order.
+            int side = size / 4;
+            var corners = Take(kept, q => q.Type == SquareType.Go || q.Type == SquareType.Jail
+                || q.Type == SquareType.FreeParking || q.Type == SquareType.Lounge);
+            var cards = Take(kept, q => q.Type == SquareType.Luck || q.Type == SquareType.Court);
+            for (int i = 0; i < 4; i++)
+            {
+                kept.Insert(i * side, corners[i]);
+                kept.Insert(i * side + (i < 2 ? side - 3 : 3), cards[i]);
+            }
 
             // Re-index after removal so movement stays contiguous.
             for (int i = 0; i < kept.Count; i++)
@@ -118,34 +122,29 @@ namespace BankAlHazz
             squares.AddRange(kept);
         }
 
+        private static List<BoardSquare> Take(List<BoardSquare> from, Predicate<BoardSquare> which)
+        {
+            var taken = from.FindAll(which);
+            from.RemoveAll(which);
+            return taken;
+        }
+
         public BoardSquare GetSquare(int index)
         {
             int wrapped = ((index % squares.Count) + squares.Count) % squares.Count;
             return squares[wrapped];
         }
 
-        /// <summary>
-        /// Where a square of the classic 40 layout sits on THIS board. Cards name
-        /// a place ("Advance to Giza"), and Giza is not square 39 on a 28 board.
-        /// </summary>
-        public int IndexOfClassicSquare(int classicIndex)
-        {
-            string name = BuildClassic40()[classicIndex].NameEn;
-            for (int i = 0; i < squares.Count; i++)
-                if (squares[i].NameEn == name) return i;
-            return GoIndex; // that place was dropped from this board size
-        }
-
         /// <summary>Index of the GO square (always 0).</summary>
         public int GoIndex => 0;
 
-        /// <summary>Index of the Jail / Just Visiting square.</summary>
+        /// <summary>Index of the jail, the corner after GO.</summary>
         public int JailIndex
         {
             get
             {
                 for (int i = 0; i < squares.Count; i++)
-                    if (squares[i].Type == SquareType.JailJustVisiting) return i;
+                    if (squares[i].Type == SquareType.Jail) return i;
                 return 10;
             }
         }
@@ -184,7 +183,7 @@ namespace BankAlHazz
             AddSquare(list, 0, SquareType.Go, "البداية", "GO");
             AddSquare(list, 1, SquareType.Street, "الفيوم — وادي الريان", "Fayoum — Wadi El Rayyan",
                 new Property("الفيوم", "Fayoum", PropertyGroup.Brown, 60, 2));
-            AddSquare(list, 2, SquareType.CommunityChest, "صندوق المجتمع", "Community Chest");
+            AddSquare(list, 2, SquareType.Gift, "هدية", "Gift");
             AddSquare(list, 3, SquareType.Street, "بني سويف", "Beni Suef",
                 new Property("بني سويف", "Beni Suef", PropertyGroup.Brown, 60, 4));
             AddSquare(list, 4, SquareType.IncomeTax, "ضريبة الدخل", "Income Tax");
@@ -192,12 +191,12 @@ namespace BankAlHazz
                 new Property("محطة رمسيس", "Ramses Station", PropertyGroup.None, 200, 25, isTransport: true));
             AddSquare(list, 6, SquareType.Street, "المنيا", "Minya",
                 new Property("المنيا", "Minya", PropertyGroup.LightBlue, 100, 6));
-            AddSquare(list, 7, SquareType.Chance, "فرصة", "Chance");
+            AddSquare(list, 7, SquareType.Luck, "حظك", "Your Luck");
             AddSquare(list, 8, SquareType.Street, "أسيوط", "Assiut",
                 new Property("أسيوط", "Assiut", PropertyGroup.LightBlue, 100, 6));
             AddSquare(list, 9, SquareType.Street, "سوهاج — أبيدوس", "Sohag — Abydos",
                 new Property("سوهاج", "Sohag", PropertyGroup.LightBlue, 120, 8));
-            AddSquare(list, 10, SquareType.JailJustVisiting, "السجن / زيارة", "Jail / Just Visiting");
+            AddSquare(list, 10, SquareType.Jail, "السجن", "Jail");
             AddSquare(list, 11, SquareType.Street, "المنصورة", "Mansoura",
                 new Property("المنصورة", "Mansoura", PropertyGroup.Pink, 140, 10));
             AddSquare(list, 12, SquareType.Utility, "الكهرباء", "Electricity",
@@ -210,7 +209,7 @@ namespace BankAlHazz
                 new Property("مطار القاهرة", "Cairo Airport", PropertyGroup.None, 200, 25, isTransport: true));
             AddSquare(list, 16, SquareType.Street, "بورسعيد", "Port Said",
                 new Property("بورسعيد", "Port Said", PropertyGroup.Orange, 180, 14));
-            AddSquare(list, 17, SquareType.CommunityChest, "صندوق المجتمع", "Community Chest");
+            AddSquare(list, 17, SquareType.Court, "المحكمة", "Court");
             AddSquare(list, 18, SquareType.Street, "الإسماعيلية", "Ismailia",
                 new Property("الإسماعيلية", "Ismailia", PropertyGroup.Orange, 180, 14));
             AddSquare(list, 19, SquareType.Street, "السويس", "Suez",
@@ -218,9 +217,9 @@ namespace BankAlHazz
             AddSquare(list, 20, SquareType.FreeParking, "موقف مجاني", "Free Parking");
             AddSquare(list, 21, SquareType.Street, "دمياط — رأس البر", "Damietta — Ras El Bar",
                 new Property("دمياط", "Damietta", PropertyGroup.Red, 220, 18));
-            AddSquare(list, 22, SquareType.Chance, "فرصة", "Chance");
-            AddSquare(list, 23, SquareType.Street, "الإسكندرية — قلعة قايتباي", "Alexandria — Qaitbay Citadel",
+            AddSquare(list, 22, SquareType.Street, "الإسكندرية — قلعة قايتباي", "Alexandria — Qaitbay Citadel",
                 new Property("الإسكندرية", "Alexandria", PropertyGroup.Red, 220, 18));
+            AddSquare(list, 23, SquareType.Court, "المحكمة", "Court");
             AddSquare(list, 24, SquareType.Street, "مرسى مطروح", "Marsa Matrouh",
                 new Property("مرسى مطروح", "Marsa Matrouh", PropertyGroup.Red, 240, 20));
             AddSquare(list, 25, SquareType.Transport, "ميناء الإسكندرية", "Alexandria Port",
@@ -233,17 +232,17 @@ namespace BankAlHazz
                 new Property("المياه", "Water", PropertyGroup.None, 150, 0, isUtility: true));
             AddSquare(list, 29, SquareType.Street, "قنا — دندرة", "Qena — Dendera",
                 new Property("قنا", "Qena", PropertyGroup.Yellow, 280, 24));
-            AddSquare(list, 30, SquareType.GoToJail, "إلى السجن", "Go To Jail");
+            AddSquare(list, 30, SquareType.Lounge, "ضيافة المطار", "Airport Lounge");
             AddSquare(list, 31, SquareType.Street, "الغردقة", "Hurghada",
                 new Property("الغردقة", "Hurghada", PropertyGroup.Green, 300, 26));
             AddSquare(list, 32, SquareType.Street, "شرم الشيخ", "Sharm El Sheikh",
                 new Property("شرم الشيخ", "Sharm El Sheikh", PropertyGroup.Green, 300, 26));
-            AddSquare(list, 33, SquareType.CommunityChest, "صندوق المجتمع", "Community Chest");
+            AddSquare(list, 33, SquareType.Luck, "حظك", "Your Luck");
             AddSquare(list, 34, SquareType.Street, "دهب", "Dahab",
                 new Property("دهب", "Dahab", PropertyGroup.Green, 320, 28));
             AddSquare(list, 35, SquareType.Transport, "محطة سيدي جابر", "Sidi Gaber Station",
                 new Property("محطة سيدي جابر", "Sidi Gaber Station", PropertyGroup.None, 200, 25, isTransport: true));
-            AddSquare(list, 36, SquareType.Chance, "فرصة", "Chance");
+            AddSquare(list, 36, SquareType.Gift, "هدية", "Gift");
             AddSquare(list, 37, SquareType.Street, "القاهرة — الزمالك", "Cairo — Zamalek",
                 new Property("القاهرة", "Cairo", PropertyGroup.DarkBlue, 350, 35));
             AddSquare(list, 38, SquareType.LuxuryTax, "ضريبة فاخرة", "Luxury Tax");

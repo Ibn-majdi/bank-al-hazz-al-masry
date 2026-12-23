@@ -15,8 +15,8 @@ namespace BankAlHazz
         [SerializeField] private Board board;
         [SerializeField] private Bank bank;
         [SerializeField] private Dice dice;
-        [SerializeField] private ChanceDeck chanceDeck;
-        [SerializeField] private CommunityChestDeck chestDeck;
+        [SerializeField] private LuckDeck luckDeck;
+        [SerializeField] private CourtDeck courtDeck;
         [SerializeField] private Auction auction;
         [SerializeField] private Trade trade;
 
@@ -38,7 +38,6 @@ namespace BankAlHazz
         private MatchRuleset ruleset;
         private bool turnRolled; // has the current player rolled this turn?
         private bool cardPlayed; // one helper card in a turn
-        private int lastSteps;   // how far the last move was: rents of utilities follow it
 
         public MatchRuleset Ruleset => ruleset;
 
@@ -64,7 +63,7 @@ namespace BankAlHazz
             unchecked
             {
                 int h = 17;
-                foreach (var p in Players) h = ((h * 31 + p.SeatIndex) * 31 + p.Cash) * 31 + p.Position + (p.InJail ? 97 : 0) + p.GetOutOfJailFreeCards * 193 + CardsOf(p) * 389;
+                foreach (var p in Players) h = ((h * 31 + p.SeatIndex) * 31 + p.Cash) * 31 + p.Position + (p.InJail ? 97 : 0) + CardsOf(p) * 389;
                 foreach (var sq in board.Squares)
                     if (sq.Property != null && sq.Property.Owner != null)
                         h = (h * 31 + sq.Index) * 31 + sq.Property.Owner.SeatIndex * 16 + sq.Property.Houses + (sq.Property.HasHotel ? 8 : 0) + (sq.Property.IsMortgaged ? 128 : 0);
@@ -96,8 +95,6 @@ namespace BankAlHazz
                 ? GameConfig.HousesForHotelQuick
                 : GameConfig.HousesForHotelClassic;
 
-        public bool QuickJail => ruleset == MatchRuleset.Quick15 || ruleset == MatchRuleset.Short30;
-
         // ---- Setup -------------------------------------------------------
 
         /// <summary>
@@ -106,13 +103,13 @@ namespace BankAlHazz
         /// has no Inspector to drag references into.
         /// </summary>
         public void Initialize(Board boardToUse, Bank bankToUse, Dice diceToUse,
-            ChanceDeck chance, CommunityChestDeck chest, Auction auctionToUse, Trade tradeToUse)
+            LuckDeck luck, CourtDeck court, Auction auctionToUse, Trade tradeToUse)
         {
             board = boardToUse;
             bank = bankToUse;
             dice = diceToUse;
-            chanceDeck = chance;
-            chestDeck = chest;
+            luckDeck = luck;
+            courtDeck = court;
             auction = auctionToUse;
             trade = tradeToUse;
             bank.Initialize(boardToUse);
@@ -124,8 +121,8 @@ namespace BankAlHazz
         /// </summary>
         public void StartMatch(List<Player> players, int matchLengthMinutes, int boardSize, int seed)
         {
-            chanceDeck.Reset(seed);
-            chestDeck.Reset(seed + 1);
+            luckDeck.Reset(seed);
+            courtDeck.Reset(seed + 1);
             StartMatch(players, matchLengthMinutes, boardSize);
             currentPlayerIndex = new System.Random(seed + 2).Next(Players.Count);
             CurrentPlayer = Players[currentPlayerIndex];
@@ -214,12 +211,6 @@ namespace BankAlHazz
             bool thirdDoubles = dice.Roll();
             Events.Enqueue(new GameEvent { Kind = GameEventKind.Dice, Player = CurrentPlayer, Die1 = dice.Die1, Die2 = dice.Die2 });
 
-            if (CurrentPlayer.InJail)
-            {
-                ResolveJailRoll();
-                return;
-            }
-
             if (thirdDoubles)
             {
                 SendToJail(CurrentPlayer);
@@ -250,7 +241,7 @@ namespace BankAlHazz
                 case PowerCards.DoubleRent: return !p.EarnsDouble;
                 case PowerCards.RollAgain: return turnRolled && !p.InJail;
                 case PowerCards.Steps: return !turnRolled && !p.InJail && steps >= 1 && steps <= 6;
-                case PowerCards.JailKey: return p.InJail && !turnRolled;
+                case PowerCards.JailKey: return p.InJail;
                 default: return false;
             }
         }
@@ -267,7 +258,7 @@ namespace BankAlHazz
                 case PowerCards.HalfPrice: p.BuysAtHalf = true; break;
                 case PowerCards.DoubleRent: p.EarnsDouble = true; break;
                 case PowerCards.RollAgain: turnRolled = false; break;
-                case PowerCards.JailKey: p.InJail = false; p.JailTurns = 0; break;
+                case PowerCards.JailKey: p.InJail = false; break;
                 case PowerCards.Steps:
                     dice.EndTurn(); // doubles before this do not count any more
                     turnRolled = true;
@@ -285,12 +276,11 @@ namespace BankAlHazz
 
         private void MoveCurrentPlayer(int steps)
         {
-            lastSteps = steps;
             int from = CurrentPlayer.Position;
             bool passedGo = CurrentPlayer.Move(steps, board.Size);
             LogMove(CurrentPlayer, from, false);
             if (passedGo) PaySalary(CurrentPlayer);
-            ResolveLanding(CurrentPlayer, board.GetSquare(CurrentPlayer.Position), lastSteps);
+            ResolveLanding(CurrentPlayer, board.GetSquare(CurrentPlayer.Position), steps);
         }
 
         private void LogMove(Player player, int from, bool backwards) =>
@@ -320,11 +310,11 @@ namespace BankAlHazz
                 case SquareType.Utility:
                     ResolvePropertyLanding(player, square.Property, diceTotal);
                     break;
-                case SquareType.Chance:
-                    ResolveChance(player);
+                case SquareType.Luck:
+                    DrawCard(player, true);
                     break;
-                case SquareType.CommunityChest:
-                    ResolveCommunityChest(player);
+                case SquareType.Court:
+                    DrawCard(player, false);
                     break;
                 case SquareType.IncomeTax:
                     Charge(player, GameConfig.IncomeTax, null);
@@ -332,11 +322,17 @@ namespace BankAlHazz
                 case SquareType.LuxuryTax:
                     Charge(player, GameConfig.LuxuryTax, null);
                     break;
-                case SquareType.GoToJail:
+                case SquareType.Gift:
+                    Collect(player, GameConfig.GiftSquare);
+                    break;
+                case SquareType.Lounge:
+                    Collect(player, GameConfig.LoungeBonus);
+                    break;
+                case SquareType.Jail:
                     SendToJail(player);
                     break;
                 default:
-                    break; // GO, Jail/Just Visiting, Free Parking: nothing happens
+                    break; // GO, Free Parking: nothing happens
             }
         }
 
@@ -392,153 +388,49 @@ namespace BankAlHazz
 
         // ---- Jail ----------------------------------------------------------
 
+        /// <summary>The turn is over, and the player's next one is missed. See EndTurn.</summary>
         public void SendToJail(Player player)
         {
             player.Position = board.JailIndex;
             player.InJail = true;
-            player.JailTurns = 0;
             dice.EndTurn();
             Events.Enqueue(new GameEvent { Kind = GameEventKind.Jailed, Player = player, To = player.Position });
         }
 
-        private void ResolveJailRoll()
-        {
-            var player = CurrentPlayer;
-            player.JailTurns++;
-
-            int maxTurns = QuickJail ? 1 : 3;
-            bool doubles = dice.IsDoubles;
-            if (!doubles && player.JailTurns < maxTurns)
-            {
-                // Still in jail; may pay or use a card before the next roll.
-                Events.Enqueue(new GameEvent { Kind = GameEventKind.StayInJail, Player = player });
-                return;
-            }
-
-            // Out: by doubles for free, or by the forced fine on the last try.
-            // Either way turnRolled stays true, so doubles give no extra roll,
-            // but the player can still buy the property they land on.
-            if (!doubles && !Charge(player, GameConfig.JailFine, null)) return;
-            player.InJail = false;
-            player.JailTurns = 0;
-            Events.Enqueue(new GameEvent { Kind = GameEventKind.LeftJail, Player = player });
-            MoveCurrentPlayer(dice.Total);
-        }
-
-        /// <summary>Pay the 50 EGP fine before rolling to leave jail.</summary>
-        public bool PayJailFine()
-        {
-            if (!CurrentPlayer.InJail || !CurrentPlayer.CanAfford(GameConfig.JailFine)) return false;
-            CurrentPlayer.Pay(GameConfig.JailFine);
-            LogMoney(CurrentPlayer, null, GameConfig.JailFine);
-            CurrentPlayer.InJail = false;
-            CurrentPlayer.JailTurns = 0;
-            return true;
-        }
-
-        /// <summary>Use a Get Out of Jail Free card to leave jail.</summary>
-        public bool UseJailFreeCard()
-        {
-            if (!CurrentPlayer.InJail || CurrentPlayer.GetOutOfJailFreeCards <= 0) return false;
-            CurrentPlayer.GetOutOfJailFreeCards--;
-            CurrentPlayer.InJail = false;
-            CurrentPlayer.JailTurns = 0;
-            chanceDeck.ReturnJailFreeCard();
-            return true;
-        }
-
         // ---- Cards ---------------------------------------------------------
 
-        private void ResolveChance(Player player)
+        private void DrawCard(Player player, bool luck)
         {
-            var card = chanceDeck.Draw();
-            Events.Enqueue(new GameEvent { Kind = GameEventKind.Card, Player = player, IsChance = true, TextAr = card.TextAr, TextEn = card.TextEn });
-            ApplyChanceCard(player, card);
-        }
-
-        private void ResolveCommunityChest(Player player)
-        {
-            var card = chestDeck.Draw();
-            Events.Enqueue(new GameEvent { Kind = GameEventKind.Card, Player = player, IsChance = false, TextAr = card.TextAr, TextEn = card.TextEn });
-            ApplyCommunityChestCard(player, card);
-        }
-
-        private void ApplyChanceCard(Player player, ChanceCard card)
-        {
+            var card = luck ? luckDeck.Draw() : courtDeck.Draw();
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.Card, Player = player, IsLuck = luck, TextAr = card.TextAr, TextEn = card.TextEn });
             switch (card.Effect)
             {
-                case ChanceEffect.AdvanceToGo:
-                    int cardFrom = player.Position;
-                    player.Position = board.GoIndex;
-                    LogMove(player, cardFrom, false);
-                    PaySalary(player);
-                    break;
-                case ChanceEffect.AdvanceToSquare:
-                    AdvancePlayerTo(player, board.IndexOfClassicSquare(card.Amount));
-                    break;
-                case ChanceEffect.AdvanceToNearestTransport:
-                    AdvanceToNearest(player, SquareType.Transport);
-                    break;
-                case ChanceEffect.AdvanceToNearestUtility:
-                    AdvanceToNearest(player, SquareType.Utility);
-                    break;
-                case ChanceEffect.GoBackThree:
-                    int backFrom = player.Position;
-                    player.Move(-3, board.Size);
-                    LogMove(player, backFrom, true);
-                    ResolveLanding(player, board.GetSquare(player.Position), lastSteps);
-                    break;
-                case ChanceEffect.GoToJail:
-                    SendToJail(player);
-                    break;
-                case ChanceEffect.CollectMoney:
+                case CardEffect.Collect:
                     Collect(player, card.Amount);
                     break;
-                case ChanceEffect.PayMoney:
+                case CardEffect.CollectFromEach:
+                    foreach (var other in new List<Player>(Players))
+                        if (other != player) Charge(other, card.Amount, player);
+                    break;
+                case CardEffect.AdvanceToGo:
+                    int from = player.Position;
+                    player.Position = board.GoIndex;
+                    LogMove(player, from, false);
+                    PaySalary(player);
+                    break;
+                case CardEffect.Pay:
                     Charge(player, card.Amount, null);
                     break;
-                case ChanceEffect.PayEachPlayer:
+                case CardEffect.PayEach:
                     // Through Charge, so nobody is left with negative cash.
                     foreach (var other in new List<Player>(Players))
                         if (other != player && !Charge(player, card.Amount, other)) break;
                     break;
-                case ChanceEffect.PayRepairs:
-                    Charge(player, RepairCost(player, card.RepairPerHouse, card.RepairPerHotel), null);
+                case CardEffect.Repairs:
+                    Charge(player, RepairCost(player, card.Amount, card.PerHotel), null);
                     break;
-                case ChanceEffect.GetOutOfJailFree:
-                    player.GetOutOfJailFreeCards++;
-                    break;
-            }
-        }
-
-        private void ApplyCommunityChestCard(Player player, CommunityChestCard card)
-        {
-            switch (card.Effect)
-            {
-                case CommunityChestEffect.AdvanceToGo:
-                    int cardFrom = player.Position;
-                    player.Position = board.GoIndex;
-                    LogMove(player, cardFrom, false);
-                    PaySalary(player);
-                    break;
-                case CommunityChestEffect.GoToJail:
+                case CardEffect.GoToJail:
                     SendToJail(player);
-                    break;
-                case CommunityChestEffect.CollectMoney:
-                    Collect(player, card.Amount);
-                    break;
-                case CommunityChestEffect.PayMoney:
-                    Charge(player, card.Amount, null);
-                    break;
-                case CommunityChestEffect.CollectFromEachPlayer:
-                    foreach (var other in new List<Player>(Players))
-                        if (other != player) Charge(other, card.Amount, player);
-                    break;
-                case CommunityChestEffect.PayRepairs:
-                    Charge(player, RepairCost(player, card.RepairPerHouse, card.RepairPerHotel), null);
-                    break;
-                case CommunityChestEffect.GetOutOfJailFree:
-                    player.GetOutOfJailFreeCards++;
                     break;
             }
         }
@@ -552,29 +444,6 @@ namespace BankAlHazz
                 if (p.HasHotel) cost += perHotel;
             }
             return cost;
-        }
-
-        private void AdvancePlayerTo(Player player, int index)
-        {
-            int from = player.Position;
-            bool passedGo = index < from;
-            player.Position = index;
-            LogMove(player, from, false);
-            if (passedGo) PaySalary(player);
-            ResolveLanding(player, board.GetSquare(index), lastSteps);
-        }
-
-        private void AdvanceToNearest(Player player, SquareType type)
-        {
-            for (int i = 1; i <= board.Size; i++)
-            {
-                int idx = (player.Position + i) % board.Size;
-                if (board.GetSquare(idx).Type == type)
-                {
-                    AdvancePlayerTo(player, idx);
-                    return;
-                }
-            }
         }
 
         // ---- Money, debt and bankruptcy ------------------------------------
@@ -651,7 +520,6 @@ namespace BankAlHazz
                         creditor.Pay(p.MortgageValue / 10);
                     }
                 }
-                creditor.GetOutOfJailFreeCards += debtor.GetOutOfJailFreeCards;
             }
             else
             {
@@ -666,7 +534,6 @@ namespace BankAlHazz
                     p.IsMortgaged = false;
                 }
             }
-            debtor.GetOutOfJailFreeCards = 0;
 
             // Removing a player shifts every later index in the list down by
             // one. Without correcting the turn cursor, the player sitting after
@@ -701,15 +568,28 @@ namespace BankAlHazz
             turnRolled = false;
 
             if (Players.Count == 0) return;
-            turnsThisRound++;
-            if (turnsThisRound >= Players.Count)
+            do
             {
-                turnsThisRound = 0;
-                if (TimeExpired) { FinishRoundThenValue(); return; }
+                turnsThisRound++;
+                if (turnsThisRound >= Players.Count)
+                {
+                    turnsThisRound = 0;
+                    if (TimeExpired) { FinishRoundThenValue(); return; }
+                }
+                currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
+                CurrentPlayer = Players[currentPlayerIndex];
             }
-            currentPlayerIndex = (currentPlayerIndex + 1) % Players.Count;
-            CurrentPlayer = Players[currentPlayerIndex];
+            while (MissesTurn(CurrentPlayer));
             BeginTurn();
+        }
+
+        /// <summary>A player in jail misses one turn and is free after it.</summary>
+        private bool MissesTurn(Player player)
+        {
+            if (!player.InJail) return false;
+            player.InJail = false;
+            Events.Enqueue(new GameEvent { Kind = GameEventKind.MissedTurn, Player = player });
+            return true;
         }
 
         private void CheckForWinner()

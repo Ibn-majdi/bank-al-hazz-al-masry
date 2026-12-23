@@ -17,8 +17,8 @@ namespace BankAlHazz.Tests
 
         public TurnOrderTests()
         {
-            game.Initialize(board, new Bank(), new Dice(), new ChanceDeck(),
-                new CommunityChestDeck(), new Auction(), new Trade());
+            game.Initialize(board, new Bank(), new Dice(), new LuckDeck(),
+                new CourtDeck(), new Auction(), new Trade());
         }
 
         private static List<Player> Seats(int count)
@@ -169,8 +169,8 @@ namespace BankAlHazz.Tests
             Assert.Equal(GameConfig.HousesForHotelQuick, game.HousesForHotel);
 
             var longGame = new GameManager();
-            longGame.Initialize(new Board(), new Bank(), new Dice(), new ChanceDeck(),
-                new CommunityChestDeck(), new Auction(), new Trade());
+            longGame.Initialize(new Board(), new Bank(), new Dice(), new LuckDeck(),
+                new CourtDeck(), new Auction(), new Trade());
             longGame.StartMatch(Seats(2), 60, 40);
             Assert.Equal(GameConfig.HousesForHotelClassic, longGame.HousesForHotel);
         }

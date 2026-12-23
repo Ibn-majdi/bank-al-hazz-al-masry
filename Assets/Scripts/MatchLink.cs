@@ -87,7 +87,7 @@ namespace BankAlHazz
     public class MatchAction
     {
         // choices
-        public const string Roll = "r", End = "e", Buy = "b", Pass = "p", StayInJail = "s", PayFine = "f", UseCard = "c", OutOfAuction = "o", AutoBuild = "a", Card = "k";
+        public const string Roll = "r", End = "e", Buy = "b", Pass = "p", OutOfAuction = "o", AutoBuild = "a", Card = "k";
         public const string Bid = "+"; // +10, +50, +100
         // property choices are a letter and a square: h12 house, t12 hotel, x12 sell, m12 mortgage, u12 lift mortgage
         private const string PropertyLetters = "htxmu";

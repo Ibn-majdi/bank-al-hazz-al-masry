@@ -65,7 +65,7 @@ namespace BankAlHazz.UI
             Ui.Img(world, "ui_card", 0, 0, Size + 16, Size + 16, UITheme.Board(theme));
             Ui.Img(world, "theme_" + theme, 0, 0, inside, inside);
             Ui.Logo(world, 0, city ? 262 : 170, city ? 215 : 400, false);
-            Ui.Img(world, "chance_card", px, py, pile, pile * 1.095f).transform.localRotation = Quaternion.Euler(0, 0, -12);
+            Ui.Img(world, "court_card", px, py, pile, pile * 1.095f).transform.localRotation = Quaternion.Euler(0, 0, -12);
             Ui.Img(world, "community_card", -px, py, pile, pile * 1.095f).transform.localRotation = Quaternion.Euler(0, 0, 12);
             for (int i = 0; i < board.Size; i++) Tile(board.GetSquare(i));
         }
@@ -98,9 +98,11 @@ namespace BankAlHazz.UI
             string label = sq.Property != null ? Localization.Pick(sq.Property.NameAr, sq.Property.NameEn) : Localization.Pick(sq.NameAr, sq.NameEn);
             if (corner)
             {
-                string icon = sq.Type == SquareType.Go ? "icon_star" : sq.Type == SquareType.FreeParking ? "pawn_car" : "icon_key";
-                Ui.Img(tile, icon, 0, 22, 82, 82);
-                Ui.Txt(tile, label, 0, -44, w - 14, 50, 21, UITheme.Primary900, TextAnchor.MiddleCenter, true);
+                string icon = sq.Type == SquareType.Go ? "icon_star" : sq.Type == SquareType.FreeParking ? "pawn_car" : sq.Type == SquareType.Jail ? "icon_jail" : "pawn_private_jet";
+                bool jail = sq.Type == SquareType.Jail; // the one dark corner
+                if (jail) face.color = UITheme.Primary900;
+                Ui.Img(tile, icon, 0, jail ? 18 : 22, jail ? 96 : 82, jail ? 96 : 82);
+                Ui.Txt(tile, label, 0, -46, w - 14, 50, jail ? 25 : 21, jail ? Color.white : UITheme.Primary900, TextAnchor.MiddleCenter, true);
                 return;
             }
 
@@ -116,7 +118,7 @@ namespace BankAlHazz.UI
                 textShift = inward * (-strip / 2);
                 if (!upright) textWidth -= strip;
             }
-            string art = sq.Type == SquareType.Chance ? "chance_card" : sq.Type == SquareType.CommunityChest ? "community_card"
+            string art = sq.Type == SquareType.Luck ? "community_card" : sq.Type == SquareType.Court ? "court_card" : sq.Type == SquareType.Gift ? "icon_gift"
                 : sq.Type == SquareType.IncomeTax || sq.Type == SquareType.LuxuryTax ? "icon_banknotes"
                 : sq.Type == SquareType.Transport ? "icon_map_pin" : sq.Type == SquareType.Utility ? "icon_energy" : null;
             float size = Mathf.Clamp(TileWidth * .21f, 16, 23);

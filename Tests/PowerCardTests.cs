@@ -14,7 +14,7 @@ namespace BankAlHazz.Tests
 
         public PowerCardTests()
         {
-            game.Initialize(board, new Bank(), dice, new ChanceDeck(), new CommunityChestDeck(), new Auction(), new Trade());
+            game.Initialize(board, new Bank(), dice, new LuckDeck(), new CourtDeck(), new Auction(), new Trade());
             game.StartMatch(new List<Player> { new Player(), new Player { SeatIndex = 1 } }, 60, 40);
             p = game.CurrentPlayer;
             other = game.Players.First(q => q != p);
@@ -96,6 +96,10 @@ namespace BankAlHazz.Tests
             Assert.False(game.PlayCard(PowerCards.Steps, 2));
             Assert.True(game.PlayCard(PowerCards.JailKey));
             Assert.False(p.InJail);
+            game.EndTurn();
+            Assert.NotSame(p, game.CurrentPlayer);
+            game.EndTurn();
+            Assert.Same(p, game.CurrentPlayer); // the turn is not missed
         }
 
         [Fact]

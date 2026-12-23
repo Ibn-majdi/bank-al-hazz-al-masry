@@ -12,7 +12,8 @@ namespace BankAlHazz
         // Money (EGP)
         public const int StartingCash = 1500;
         public const int GoSalary = 200;
-        public const int JailFine = 50;
+        public const int GiftSquare = 100;   // landing on a gift square
+        public const int LoungeBonus = 200;  // landing on the airport lounge, the corner that pays
         public const int IncomeTax = 200;
         public const int LuxuryTax = 100;
 
@@ -90,13 +91,14 @@ namespace BankAlHazz
         Street,
         Transport,
         Utility,
-        Chance,
-        CommunityChest,
+        Luck,
+        Court,
+        Gift,
         IncomeTax,
         LuxuryTax,
-        JailJustVisiting,
+        Jail,
         FreeParking,
-        GoToJail
+        Lounge
     }
 
     /// <summary>Match ruleset derived from the chosen match length.</summary>

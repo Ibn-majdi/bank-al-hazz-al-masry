@@ -40,8 +40,7 @@ namespace BankAlHazz.Tests
         [Fact]
         public void MovingBackwards_StaysOnTheBoard()
         {
-            // The Chance deck has a "Go Back 3 Spaces" card (§4.5). From square 1
-            // that lands on 38, never on a negative square: C# gives -2 for
+            // From square 1, three back is 38, never on a negative square: C# gives -2 for
             // (1-3) % 40, which would index outside the board.
             var player = new Player { Position = 1 };
             player.Move(-3, 40);

@@ -233,7 +233,7 @@ namespace BankAlHazz.Tests
             {
                 var g = new GameManager();
                 var board = new Board();
-                g.Initialize(board, new Bank(), new Dice(), new ChanceDeck(), new CommunityChestDeck(), new Auction(), new Trade());
+                g.Initialize(board, new Bank(), new Dice(), new LuckDeck(), new CourtDeck(), new Auction(), new Trade());
                 g.ExternalTurnControl = true;
                 g.StartMatch(Enumerable.Range(0, 4).Select(i => new Player { SeatIndex = i, DisplayName = "p" + i }).ToList(), 60, 40, seed);
                 return g.CurrentPlayer.SeatIndex + "/" + g.Fingerprint();

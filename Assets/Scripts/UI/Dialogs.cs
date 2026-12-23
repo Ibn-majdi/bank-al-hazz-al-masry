@@ -245,11 +245,11 @@ namespace BankAlHazz.UI
 
         // ---- cards ---------------------------------------------------------------
 
-        public void ShowCard(bool chance, string text, Action done)
+        public void ShowCard(bool luck, string text, Action done)
         {
             var body = Open(done);
             Ui.Img(body, "ui_shadow", 0, 40, 800, 860, new Color(0, 0, .1f, .5f));
-            Ui.Img(body, chance ? "chance_card" : "community_card", 0, 60, 780, 830);
+            Ui.Img(body, luck ? "community_card" : "court_card", 0, 60, 780, 830);
             Ui.Txt(body, text, 0, -140, 560, 260, 40, UITheme.Ink, TextAnchor.MiddleCenter, true);
             Ui.Img(body, "ui_pill", 0, -432, 420, 68, UITheme.Primary700);
             Ui.Txt(body, Localization.Get("tap_card"), 0, -430, 700, 60, UITheme.Body, Color.white);
