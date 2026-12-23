@@ -54,21 +54,38 @@ SIDE=$((W/4)); [ $SIDE -lt 475 ] && SIDE=475; [ $SIDE -gt 560 ] && SIDE=560
 if [ -n "$ONLINE" ]; then
   # A real room on the real service: the phone joins a script's room, becomes its
   # host when the script leaves, and plays a match with the script as a guest.
+  # If the game closes, say why, open it again and return to the room.
+  closes=0; half=$((C-SIDE))
+  write() { adb shell pidof $APP >/dev/null || return; adb shell input text "$1"; sleep 2; adb shell input keyevent 66; sleep 3; }
+  alive() {
+    adb shell pidof $APP >/dev/null && return 0
+    closes=$((closes+1)); echo "=== CLOSED $closes, before: $1"
+    adb logcat -b crash -d | cut -c1-220 | grep -E "Fatal signal|Cause|Abort|name:|FATAL|Exception|#[0-9]+ pc" | tail -24
+    adb logcat -b crash -c; adb logcat -d | grep -E " (E|F) (Unity|DEBUG|libc)|lowmemorykiller|bankalhazz.*(died|kill)" | cut -c1-240 | tail -20
+    for again in 1 2 3; do adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 34; adb shell pidof $APP >/dev/null && break; done
+    tap $((half-256)) 916; sleep 4; return 1
+  }
+  ready=
+  for try in 1 2 3 4; do
+    tap $((half-256)) 916; sleep 4; shot 1-online
+    tap $half 284; sleep 4; write Omar; alive "typing the name" || continue
+    tap $half 424; sleep 8; shot 3-own-room; alive "making a room" || continue
+    tap $((half-288)) 71; sleep 4; ready=1; break
+  done
   python3 -I Tests/online_player.py shots/code.txt > shots/player.txt 2>&1 &
-  write() { adb shell input text "$1"; sleep 2; adb shell input keyevent 66; sleep 3; }
-  half=$((C-SIDE))
-  tap $((half-256)) 916; sleep 4; shot 1-online
-  tap $half 284; sleep 4; shot 2-keyboard; write Omar
-  tap $half 424; sleep 8; shot 3-own-room
-  tap $((half-288)) 71; sleep 4
+  for n in $(seq 15); do [ -s shots/code.txt ] && break; sleep 1; done
   tap $half 610; sleep 4; write "$(cat shots/code.txt)"; shot 4-code
   tap $half 740; sleep 7; shot 5-joined
   sleep 14; shot 6-now-host
   tap $half 861; sleep 12; shot 7-match
-  for n in $(seq 8); do tap $((W-229)) 1004; sleep 8; shot 8-turn$n; done
-  echo "alive: $(adb shell pidof $APP)"
+  for n in $(seq 24); do
+    alive "turn $n" || { tap $half 889; sleep 12; shot 9-returned$closes; }
+    tap $((C+300)) 828; sleep 1; tap $((C+465)) 460; sleep 1; tap $((W-229)) 1004; sleep 4
+    [ $((n % 4)) = 0 ] && shot 8-turn$n
+  done
+  echo "alive: $(adb shell pidof $APP), closed $closes times"
   wait %1; sed 's/^/PLAYER /' shots/player.txt
-  adb logcat -d | grep -E " E Unity|Exception|FATAL" | cut -c1-260 | head -40
+  adb logcat -d | grep -E " E Unity|AndroidRuntime" | cut -c1-260 | head -40
   exit 0
 fi
 adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8

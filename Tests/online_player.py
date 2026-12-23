@@ -44,7 +44,7 @@ r = room('POST', 'joinbycode', {'lobbyCode': code, 'player': mine})
 print('back in; the phone is host:', r['hostId'] != me, flush=True)
 
 start, beat, shown, turn = time.time(), 0, 0, 0
-while time.time() - start < 130:
+while time.time() - start < 260:
     r = room('GET', id_)
     if not r: break
     moves = ''.join(value(r['data'], f'l{i}') for i in range(13)).split(';')[:-1]
