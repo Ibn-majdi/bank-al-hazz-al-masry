@@ -99,6 +99,8 @@ namespace BankAlHazz
                 { "bought", new LocalizedString("{0} اشترى {1}", "{0} bought {1}") },
                 { "paid_to", new LocalizedString("{0} دفع إلى {1}", "{0} paid {1}") },
                 { "got", new LocalizedString("{0} استلم من البنك", "The Bank paid {0}") },
+                { "drew", new LocalizedString("{0} سحب {1}", "{0} drew {1}") },
+                { "drew_you", new LocalizedString("سحبت {1}", "You drew {1}") },
                 { "jailed", new LocalizedString("{0} دخل السجن", "{0} went to jail") },
                 { "stays", new LocalizedString("{0} لسه في السجن", "{0} stays in jail") },
                 { "left_jail", new LocalizedString("{0} خرج من السجن", "{0} left jail") },

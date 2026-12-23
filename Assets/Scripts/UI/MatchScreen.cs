@@ -36,7 +36,7 @@ namespace BankAlHazz.UI
         private CanvasGroup boardGroup, roomGroup;
         private Text timer;
         private GameObject mutedMark, noMusicMark;
-        private class NewsItem { public Player Who; public string Text, Amount; public Color Colour; }
+        private class NewsItem { public Player Who; public string Brief, Text, Amount; public Color Colour; }
         private readonly List<NewsItem> news = new List<NewsItem>();
         private readonly HashSet<Player> away = new HashSet<Player>();
         private readonly Dictionary<Player, Text> cashTexts = new Dictionary<Player, Text>(), cityTexts = new Dictionary<Player, Text>();
@@ -241,12 +241,14 @@ namespace BankAlHazz.UI
         /// One line of news. It is written to the person holding the phone: "you
         /// bought", not "you buys". The amount goes in its own coloured tag.
         /// </summary>
-        private void News(string key, Player who, string detail = null, int amount = 0, bool plain = false, bool sayYou = true)
+        private void News(string key, Player who, string detail = null, int amount = 0, bool plain = false, bool sayYou = true, string brief = null)
         {
+            string Say(string about) => Localization.Format(sayYou && who == me ? key + "_you" : key, who == null ? "" : who.DisplayName, about);
             news.Insert(0, new NewsItem
             {
                 Who = who,
-                Text = Localization.Format(sayYou && who == me ? key + "_you" : key, who == null ? "" : who.DisplayName, detail),
+                Text = Say(detail),
+                Brief = Say(brief ?? detail),
                 Amount = amount == 0 ? null : plain ? amount.ToString() : (amount > 0 ? "+" : "-") + Localization.Number(Math.Abs(amount)),
                 Colour = plain ? UITheme.Primary600 : amount > 0 ? UITheme.Success : UITheme.Danger
             });
@@ -293,7 +295,7 @@ namespace BankAlHazz.UI
             }
             if (item.Who != null) Face(bar, item.Who, head * d, line ? 0 : 16, line ? 68 : 58);
             float tag = item.Amount == null ? 0 : 150, room = line ? w - 96 - 84 - tag : w - 170;
-            Ui.Txt(bar, item.Text, (head - 46 - room / 2) * d, line ? 1 : item.Amount == null ? 0 : 18, room, h, line ? 32 : 24, UITheme.Ink, Lead, true);
+            Ui.Txt(bar, line ? item.Text : item.Brief, (head - 46 - room / 2) * d, line ? 1 : item.Amount == null ? 0 : 18, room, h, line ? 32 : 24, UITheme.Ink, Lead, true);
             if (item.Amount != null) Amount(bar, item, line ? (-head + 46 + tag / 2) * d : (head - 46 - 60) * d, line ? 0 : -34, line ? tag : 120, line ? 54 : 38);
         }
 
@@ -860,6 +862,8 @@ namespace BankAlHazz.UI
                     case GameEventKind.Card:
                         bool closed = false;
                         Sfx.Play("card");
+                        string deck = Localization.Get(e.IsChance ? "chance" : "community_chest");
+                        News("drew", e.Player, deck + ": " + Localization.Pick(e.TextAr, e.TextEn), brief: deck);
                         dialogs.ShowCard(e.IsChance, Localization.Pick(e.TextAr, e.TextEn), () => closed = true);
                         for (float t = 0; t < 3.2f && !closed && !Ui.Fast; t += Time.deltaTime) yield return null;
                         dialogs.Close();
