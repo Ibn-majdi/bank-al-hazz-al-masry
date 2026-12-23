@@ -378,7 +378,7 @@ namespace BankAlHazz.UI
             boardGroup.blocksRaycasts = toBoard;
             roomGroup.blocksRaycasts = !toBoard;
             onBoard = toBoard;
-            DrawNews();
+            if (toBoard) DrawNews(); // the long bar would cover the board, so it comes back after it
             var inner = (RectTransform)boardGroup.transform;
             // The board grows out of the table and shrinks back into it.
             yield return Ui.Tween(.42f, Ui.InOut, k =>
@@ -388,6 +388,7 @@ namespace BankAlHazz.UI
                 roomGroup.alpha = 1 - (1 - Behind) * v;
                 inner.localScale = new Vector3(s, s, 1);
             });
+            if (!toBoard) DrawNews();
         }
 
         // ---- decisions ----------------------------------------------------------------
