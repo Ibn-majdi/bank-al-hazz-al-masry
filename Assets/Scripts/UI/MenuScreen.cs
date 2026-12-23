@@ -30,7 +30,8 @@ namespace BankAlHazz.UI
 
             // What the player drives and the table they play on; both are changed in the store.
             Thing("your_vehicle", "pawn_" + Profile.Mine.Ride, 118, side + 384 * Ui.Dir, StoreShelf.Vehicles);
-            Thing("your_theme", "theme_" + Profile.Mine.Look, 104, side - 384 * Ui.Dir, StoreShelf.Themes);
+            // The game's own theme is a quiet pattern: its logo says more in a small circle.
+            Thing("your_theme", Profile.Mine.Look == Account.CommonTheme ? "game_logo" : "theme_" + Profile.Mine.Look, 104, side - 384 * Ui.Dir, StoreShelf.Themes);
 
             // music on and off, apart from the other sounds
             Ui.Clickable(Ui.Img(transform, "ui_circle", side + 395 * Ui.Dir, 984, 96, 96, UITheme.Surface, .5f, 0), () => { Sfx.NoMusic = !Sfx.NoMusic; Build(); });
@@ -67,7 +68,7 @@ namespace BankAlHazz.UI
             const float y = 520;
             Ui.Img(transform, "ui_circle", x, y, 160, 160, UITheme.Gold500, .5f, 0);
             Ui.Clickable(Ui.Img(transform, "ui_circle", x, y, 147, 147, UITheme.Surface, .5f, 0), () => App.Instance.ShowStore(shelf), false);
-            Ui.Img(transform, art, x, y, size, size, null, .5f, 0);
+            Ui.Img(transform, art, x, y, size, art == "game_logo" ? size * .824f : size, null, .5f, 0);
             Ui.Img(transform, "ui_pill", x, y - 84, 164, 48, UITheme.Primary700, .5f, 0);
             Ui.Txt(transform, Localization.Get(key), x, y - 83, 156, 50, 27, Color.white, TextAnchor.MiddleCenter, true, .5f, 0);
         }

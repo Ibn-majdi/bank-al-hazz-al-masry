@@ -257,16 +257,18 @@ namespace BankAlHazz.UI
     public static class Device
     {
         /// <summary>
-        /// Draw behind the camera hole. Unity asks for a mode that only Android 11 and
+        /// The whole display for the game: Android's bars hidden, and the picture behind the
+        /// camera hole. Unity hides the bars when it opens, but not always, so ask again here.
+        /// For the hole Unity asks for a mode that only Android 11 and
         /// later know; Android 9 and 10 need the older one, and Huawei phones their own
         /// flag as well. Without it these phones leave a black bar beside the camera.
         /// </summary>
-        public static void CoverCameraHole()
+        public static void FullScreen()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             int version;
             using (var build = new AndroidJavaClass("android.os.Build$VERSION")) version = build.GetStatic<int>("SDK_INT");
-            if (version < 26 || version > 29) return;
+            if (version < 26) return;
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             {
                 var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
@@ -274,6 +276,18 @@ namespace BankAlHazz.UI
                 {
                     try
                     {
+                        if (version >= 30)
+                        {
+                            using (var window = activity.Call<AndroidJavaObject>("getWindow"))
+                            using (var bars = window.Call<AndroidJavaObject>("getInsetsController"))
+                            using (var kinds = new AndroidJavaClass("android.view.WindowInsets$Type"))
+                            {
+                                if (bars == null) return;
+                                bars.Call("setSystemBarsBehavior", 2); // a swipe shows them for a moment
+                                bars.Call("hide", kinds.CallStatic<int>("systemBars"));
+                            }
+                            return;
+                        }
                         using (var window = activity.Call<AndroidJavaObject>("getWindow"))
                         using (var look = window.Call<AndroidJavaObject>("getAttributes"))
                         {
@@ -290,8 +304,8 @@ namespace BankAlHazz.UI
                                 decor.Call("setSystemUiVisibility", 4096 | 1024 | 512 | 256 | 4 | 2);
                         }
                     }
-                    catch (Exception e) { Debug.LogWarning("Camera hole: " + e.Message); }
-                    activity.Dispose();
+                    catch (Exception e) { Debug.LogWarning("Full screen: " + e.Message); }
+                    finally { activity.Dispose(); }
                 }));
             }
 #endif

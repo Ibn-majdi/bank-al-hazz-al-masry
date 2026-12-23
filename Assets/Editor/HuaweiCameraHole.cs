@@ -6,7 +6,7 @@ namespace BankAlHazz.EditorTools
 {
     /// <summary>
     /// Huawei phones before Android 11 leave a black bar beside the camera hole
-    /// unless the manifest says that the game knows about it. See Device.CoverCameraHole.
+    /// unless the manifest says that the game knows about it. See Device.FullScreen.
     /// </summary>
     public class HuaweiCameraHole : IPostGenerateGradleAndroidProject
     {

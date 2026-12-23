@@ -49,7 +49,7 @@ namespace BankAlHazz.UI
             // The scene has a camera but nothing that listens: without this the game is silent.
             if (Camera.main.GetComponent<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
             Sfx.Init(gameObject);
-            Device.CoverCameraHole();
+            Device.FullScreen();
 
             var canvasObject = new GameObject("Canvas", typeof(RectTransform));
             canvasObject.transform.SetParent(transform, false);
@@ -97,7 +97,7 @@ namespace BankAlHazz.UI
         }
 
         /// <summary>Android puts its bars back after another app was in front.</summary>
-        private void OnApplicationFocus(bool on) { if (on) Device.CoverCameraHole(); }
+        private void OnApplicationFocus(bool on) { if (on) Device.FullScreen(); }
 
         /// <summary>A match against the computer with the choices of the menu.</summary>
         public void ShowMatch()
@@ -147,7 +147,7 @@ namespace BankAlHazz.UI
 
         private T Open<T>(string screenName) where T : MonoBehaviour
         {
-            if (screen != null) Destroy(screen);
+            if (screen != null) { Destroy(screen); Device.FullScreen(); }
             var rt = Ui.Fill(root, screenName);
             screen = rt.gameObject;
             return screen.AddComponent<T>();
