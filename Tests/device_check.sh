@@ -8,6 +8,17 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell wm size 1080x1920; adb shell wm density 420
 adb install -r "$APK" || exit 1
 adb logcat -c
+if [ "${STARTS:-0}" -gt 0 ]; then
+  bad=0
+  for n in $(seq "$STARTS"); do
+    adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 28
+    if adb shell pidof $APP >/dev/null; then echo "start $n ok"; else echo "start $n CLOSED"; bad=$((bad+1)); fi
+    adb shell am force-stop $APP; sleep 1
+  done
+  echo "RESULT: $bad of $STARTS starts closed"
+  adb logcat -b crash -d | cut -c1-260 | grep -E "Fatal signal|name:|#0[0-9] pc|Abort" | head -80
+  exit 0
+fi
 adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null
 shot() {
   adb exec-out screencap -p > shots/$1.png
