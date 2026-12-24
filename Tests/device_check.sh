@@ -106,7 +106,7 @@ if [ -n "$TRAINING" ]; then
   for n in $(seq 15); do
     adb shell pidof $APP >/dev/null || { echo "CLOSED in round $n"; adb logcat -b crash -d | cut -c1-220 | tail -30; break; }
     tap $((C+465)) 456; sleep 1; tap $((C+535)) 606; sleep 1            # buy, bid
-    for city in 378 620 135; do                                          # three cities: first and second button
+    for city in 620 378 135; do                                          # three cities: first and second button (on the board the first try is lost: the taps above open a tile)
       tap $L 1001; sleep 1; tap $((C+city)) 496; sleep 1; tap $((C+479)) 367; sleep 1; tap $((C+479)) 498; sleep 1
       tap $((C+479)) 631; sleep 1; tap $((C+479)) 542; sleep 1; tap $((C-585)) 355; sleep 1
       [ $n -le 7 ] && [ $city = 378 ] && shot 2-round$n
