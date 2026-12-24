@@ -188,7 +188,7 @@ namespace BankAlHazz
                 { "tr_roll", new LocalizedString("أهلاً بيك في التدريب! هنا مفيش وقت ولا خسارة. ابدأ برمي الزهر.", "Welcome to training! No clock here and nothing to lose. Start by rolling the dice.") },
                 { "tr_buy", new LocalizedString("وقفت على مدينة مالهاش مالك. اشتريها، وأي حد يقف عليها هيدفعلك إيجار.", "You landed on a city nobody owns. Buy it, and whoever lands there pays you rent.") },
                 { "tr_end", new LocalizedString("بني سويف بقت بتاعتك. خلّصت قراراتك؟ انهي الدور.", "Beni Suef is yours. When you have decided everything, end your turn.") },
-                { "tr_auction", new LocalizedString("الكمبيوتر ما اشتراش الفيوم فنزلت مزاد. زوّد السعر وخدها، دي من نفس لون بني سويف.", "The computer passed on Fayoum, so it is on auction. Bid for it: it has the same colour as Beni Suef.") },
+                { "tr_auction", new LocalizedString("الكمبيوتر ما اشتراش الفيوم فنزلت مزاد. زوّد السعر وخدها، دي من نفس لون بني سويف.", "Fayoum is on auction. Bid for it: it has the same colour as Beni Suef.") },
                 { "tr_house", new LocalizedString("معاك كل مدن اللون، يبقى ينفع تبني! افتح مدنك، اختار الفيوم، وابنِ بيت.", "You own the whole colour, so you can build! Open your cities, choose Fayoum and build a house.") },
                 { "tr_even", new LocalizedString("البنا بالتساوي: لازم بيت في بني سويف قبل البيت التاني في الفيوم.", "Build evenly: Beni Suef needs a house before Fayoum gets its second.") },
                 { "tr_hotel", new LocalizedString("البنك هداك باقي البيوت: 4 في كل مدينة. دلوقتي حوّل بيوت الفيوم لفندق.", "A present from the Bank: 4 houses in each city. Now turn Fayoum's houses into a hotel.") },
