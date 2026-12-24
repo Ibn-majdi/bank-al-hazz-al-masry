@@ -104,12 +104,12 @@ if [ -n "$TRAINING" ]; then
   half=$((C-SIDE)); L=164
   clear() { tap $((W-50)) 560; sleep 1; tap $((W-50)) 560; sleep 1; } # beside any card that is open: closes it
   tap $((half-92)) 916; sleep 14; shot 1-lesson
-  for n in $(seq 18); do
+  for n in $(seq 20); do
     adb shell pidof $APP >/dev/null || { echo "CLOSED in round $n"; adb logcat -b crash -d | cut -c1-220 | tail -30; break; }
     tap $((C+465)) 456; sleep 1; tap $((C+535)) 606; sleep 1            # buy, bid
     for city in 378 620 135; do                                          # three cities: first and second button
       clear; tap $L 1001; sleep 1; tap $((C+city)) 496; sleep 1; [ $n -le 9 ] && [ $city = 378 ] && shot 2-round$n
-      tap $((C+479)) 367; sleep 1; tap $((C+479)) 498; sleep 1
+      tap $((C+479)) 367; sleep 1; tap $((C+479)) 498; sleep 1; tap $C 575; sleep 1 # the last: an auction at the full price
     done
     clear; tap 398 1001; sleep 1; tap $((C-480)) 783; sleep 1; tap $((C+610)) 540; sleep 1; clear # a card
     tap $((W-229)) 1004; sleep 5; shot 3-round$n                         # roll or end
