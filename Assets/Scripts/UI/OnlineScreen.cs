@@ -287,6 +287,12 @@ namespace BankAlHazz.UI
                             {
                                 if (bars == null) return;
                                 bars.Call("setSystemBarsBehavior", 2); // a swipe shows them for a moment
+                                // Seen once: Android kept its bar over the game though it was asked to
+                                // hide it. Asking for the same thing again does nothing, so change it first.
+                                using (var decor = window.Call<AndroidJavaObject>("getDecorView"))
+                                using (var insets = decor.Call<AndroidJavaObject>("getRootWindowInsets"))
+                                    if (insets != null && insets.Call<bool>("isVisible", kinds.CallStatic<int>("statusBars")))
+                                        bars.Call("show", kinds.CallStatic<int>("systemBars"));
                                 bars.Call("hide", kinds.CallStatic<int>("systemBars"));
                             }
                             return;

@@ -89,7 +89,7 @@ if [ -n "$ONLINE" ]; then
   for try in 1 2 3 4; do
     tap $((half-256)) 916; sleep 4; shot 1-online
     tap $half 284; sleep 4; write Omar; alive "typing the name" || continue
-    tap $half 424; sleep 8; shot 3-own-room; alive "making a room" || continue
+    tap $half 424; sleep 8; shot 3-own-room; adb shell dumpsys window | grep -E "type=statusBars.*visible=|mCurrentFocus" | cut -c1-200 | sort -u; alive "making a room" || continue
     tap $((half-288)) 71; sleep 4; ready=1; break
   done
   python3 -I Tests/online_player.py shots/code.txt > shots/player.txt 2>&1 &
