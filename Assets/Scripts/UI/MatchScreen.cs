@@ -161,7 +161,7 @@ namespace BankAlHazz.UI
                 coach.Dialogs = dialogs.transform;
                 coach.Skip = PractiseFreely;
             }
-            notice = Ui.Node(transform, "notice", 0, -60, 980, 84, .5f, 1);
+            notice = Ui.Node(transform, "notice", 0, -168, 980, 84, .5f, 1);
         }
 
         private static TextAnchor Lead => Ui.Dir > 0 ? TextAnchor.MiddleRight : TextAnchor.MiddleLeft;
@@ -263,26 +263,20 @@ namespace BankAlHazz.UI
 
         // ---- the turn clock ----------------------------------------------------------
 
-        private const int Dots = 10, Hurry = 10; // seconds from which the clock turns red
+        private const int Hurry = 10; // seconds from which the clock turns red
         private RectTransform clock;
-        private Image clockRing;
+        private Image clockRing, clockFill;
         private Text clockText;
-        private readonly Image[] clockDots = new Image[Dots];
         private Player choosing; // the person everybody waits for
         private int clockShown = -1;
 
-        /// <summary>A round clock for whoever is choosing, in their colour. It stays above the cards that open.</summary>
+        /// <summary>A small square at the top middle with the seconds left, framed in the colour of whoever is choosing. It stays above the cards that open.</summary>
         private void BuildClock()
         {
-            clock = Ui.Node(transform, "turn-clock", Edge + 104, -Edge - 268, 164, 164, 0, 1);
-            clockRing = Ui.Img(clock, "ui_circle", 0, 0, 164, 164);
-            Ui.Img(clock, "ui_circle", 0, 0, 150, 150, UITheme.Primary900);
-            for (int i = 0; i < Dots; i++)
-            {
-                float a = Mathf.PI * 2 * i / Dots;
-                clockDots[i] = Ui.Img(clock, "ui_circle", Mathf.Sin(a) * 60, Mathf.Cos(a) * 60, 15, 15);
-            }
-            clockText = Ui.Txt(clock, "", 0, 2, 100, 80, 54, Color.white, TextAnchor.MiddleCenter, true);
+            clock = Ui.Node(transform, "turn-clock", 0, -62, 108, 108, .5f, 1);
+            clockRing = Ui.Img(clock, "ui_card", 0, 0, 108, 108);
+            clockFill = Ui.Img(clock, "ui_card", 0, 0, 94, 94, UITheme.Primary900);
+            clockText = Ui.Txt(clock, "", 0, 2, 92, 80, 54, Color.white, TextAnchor.MiddleCenter, true);
             clock.gameObject.SetActive(false);
         }
 
@@ -300,10 +294,8 @@ namespace BankAlHazz.UI
             if (choosing == me && s <= 5 && s > 0 && clockShown > s) Sfx.Play("tick", .9f, 1.5f);
             clockShown = s;
             Ui.Set(clockText, s.ToString());
-            clockText.color = hurry ? UITheme.Gold500 : Color.white;
-            clockRing.color = hurry ? UITheme.Danger : UITheme.Players[choosing.SeatIndex];
-            for (int i = 0; i < Dots; i++) // they go out clockwise
-                clockDots[i].color = Dots - i <= Mathf.CeilToInt(left * Dots / game.TurnTimerSeconds) ? (hurry ? UITheme.Danger : UITheme.Gold500) : new Color(1, 1, 1, .14f);
+            clockFill.color = hurry ? UITheme.Danger : UITheme.Primary900;
+            clockRing.color = hurry ? Color.white : UITheme.Players[choosing.SeatIndex];
         }
 
         // ---- training ------------------------------------------------------------------
