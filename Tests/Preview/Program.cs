@@ -26,6 +26,8 @@ App.Instance.Setup.Opponents = int.Parse(args[5]); App.Instance.Setup.BoardSize 
 for (int i = 0; i < 26; i++) World.Frame(); Shot("01-menu");
 if (args.Length <= 8) { Shopping(); Dressing(); }
 if (args.Length > 8 && args[8] == "poses") { OnlineRun.Poses(Shot); Save(); return; }
+if (args.Length > 8 && args[8].StartsWith("training")) { Lessons(); Save(); return; }
+if (args.Length > 8 && args[8] == "idle") { Idle(); Save(); return; }
 if (args.Length > 8) { OnlineRun.Go(args[8], rng, Shot); Save(); return; }
 App.Instance.ShowMatch(); World.Frame();
 var match = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
@@ -53,6 +55,9 @@ for (; frame < 400000; frame++)
     // the ready phrases, and the computer's answer
     if (frame == 700) Call("OpenPhrases"); if (frame == 710) Shot("17-phrases");
     if (frame == 712) World.Active(World.Roots).Where(t => t.gameObject.name == "phrase").ElementAt(seed % QuickChat.Count).gameObject.GetComponent<Button>().onClick.go();
+    // the turn clock: over the room, over a card on offer, and near its end
+    if (asking && Find("turn-clock") != null && idle == 10) { Shot(top == null ? "23-clock" : "24-clock-" + dialogKind); if (game.TurnTimeRemaining < 9) Shot("25-clock-late"); }
+    if (Find("turn-clock") != null && (game.TurnTimeRemaining > 30 || Find("die") != null)) throw new Exception("The turn clock is wrong");
     if (frame == 735) Shot("18-said"); if (frame == 785) Shot("19-answered");
     // a typed line, and what was said on top of the phrases
     if (frame == 1000 || frame == 3000) { TouchScreenKeyboard.Typed = "يا جماعة أنا كسبان الماتش ده من بدري، استعدوا"; Call("OpenPhrases"); World.Active(World.Roots).First(t => t.gameObject.name == "write").gameObject.GetComponent<Button>().onClick.go(); }
@@ -85,6 +90,76 @@ World.Frame();
 Save();
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
 
+// a player who never presses anything: the clock makes the safe choices, and nothing is bought or built
+void Idle()
+{
+    App.Instance.ShowMatch(); World.Frame();
+    var screen = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
+    var g = screen.GetComponent<GameManager>(); var me = g.Players[0]; int turns = 0, waited = 0, longest = 0; Player last = null; float before = 0;
+    for (int f = 0; f < 15000 && !me.IsBankrupt && g.MatchRunning; f++)
+    {
+        World.Frame();
+        if (g.CurrentPlayer != last) { last = g.CurrentPlayer; if (last == me) turns++; }
+        waited = Find("turn-clock") == null ? 0 : g.TurnTimeRemaining > before ? 1 : waited + 1; before = g.TurnTimeRemaining; longest = Math.Max(longest, waited);
+        if (waited > 0 && g.TurnTimeRemaining < 7) Shot("25-clock-late"); if (waited == 0 && shots.ContainsKey("25-clock-late")) Shot("26-time-up");
+    }
+    if (turns < 3 || longest < 29 * 30 || longest > 31 * 30 || me.Properties.Count > 0) throw new Exception($"idle: {turns} turns, {longest / 30f} s, {me.Properties.Count} cities");
+    Console.WriteLine($"ok idle: {turns} turns went on alone, {longest / 30f} s at most each time");
+}
+// the training match: do what the arrow says until the end (training), or leave at one of the lessons (training1 to training3 share them)
+void Lessons()
+{
+    string account = Profile.Mine.Encode();
+    int count = new Training().Count;
+    int part = args[8] == "training" ? 0 : args[8][^1] - '0';
+    for (int leave = part; leave <= (part == 0 ? 0 : count); leave += 3)
+    {
+        App.Instance.ShowTraining(); World.Frame();
+        var screen = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
+        T Get<T>(string n) => (T)typeof(MatchScreen).GetField(n, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(screen);
+        var teacher = Get<Training>("training"); var g = screen.GetComponent<GameManager>(); var shade = World.Active(World.Roots).First(t => t.gameObject.name == "coach-layer");
+        int step = 0, told = 0, wait = 0, free = 0, f = 0; bool ended = false;
+        for (; f < 60000 && free < 60; f++)
+        {
+            World.Frame();
+            if (g.CurrentPlayer == null || g.Players.Any(q => q.Cash < 0)) throw new Exception("training: money");
+            if (World.Active(World.Roots).Any(t => t.gameObject.name == "turn-clock")) throw new Exception("training: a clock");
+            // the houses coming down
+            if (leave == 0 && teacher.Number is 6 or 7 or 8 or 15 && Get<bool>("onBoard") && !Get<bool>("choiceOpen") && Find("die") == null && Find("house_token") != null && f % 5 == 0) Shot($"raise-{f:00000}");
+            var d = Find("dialog");
+            if (d != null && World.Active(new[] { d }).FirstOrDefault(t => t.gameObject.name == "free") is Transform done)
+            {
+                if (wait++ < 24) continue; wait = 0; if (leave == 0) Shot("90-done"); ended = true; done.gameObject.GetComponent<Button>().onClick.go(); continue;
+            }
+            if (d != null && !Get<bool>("choiceOpen") && World.Active(new[] { d }).FirstOrDefault(t => t.gameObject.GetComponent<Button>() != null) is Transform any) { if (wait++ > 24) { wait = 0; any.gameObject.GetComponent<Button>().onClick.go(); } continue; }
+            if (!Get<bool>("choiceOpen")) { wait = 0; continue; }
+            if (wait++ < 14) continue;
+            wait = 0;
+            var now = teacher.Now;
+            if (now == null)
+            {
+                if (free++ == 0)
+                {
+                    if (!Training.Groups.All(q => Get<Board>("board").PropertiesInGroup(q).All(p => p.Owner == g.Players[0]))) throw new Exception("training: a city is missing after lesson " + leave);
+                    if (leave == 0) { Shot("91-free"); Find("my-cities").gameObject.GetComponent<Button>().onClick.go(); World.Frame(); Shot("92-cities"); }
+                }
+                var pool = World.Active(new[] { Find("dialog") ?? Find("panel") }).Where(t => t.gameObject.GetComponent<Button>() != null).ToList();
+                pool[rng.Next(pool.Count)].gameObject.GetComponent<Button>().onClick.go(); continue;
+            }
+            if (teacher.Number != told) { told = teacher.Number; step = 0; }
+            var arrow = World.Active(World.Roots).LastOrDefault(t => t.gameObject.name == "arrow");
+            if (arrow == null) throw new Exception($"training: lesson {told} points at nothing");
+            if (leave == 0) Shot($"{told:00}-{(char)('a' + step++)}-{now.Text}");
+            if (leave == 0 && step > 6) throw new Exception("training: stuck at " + now.Text);
+            if (told == leave && now.Choice != MatchAction.Bid) World.Active(new[] { shade }).First(t => t.gameObject.name == "skip").gameObject.GetComponent<Button>().onClick.go();
+            else arrow.parent.gameObject.GetComponent<Button>().onClick.go();
+        }
+        if (free < 60) throw new Exception($"training: stopped in lesson {teacher.Number}, leaving at {leave}");
+        if (leave == 0 && !ended) throw new Exception("training: no end");
+    }
+    if (Profile.Mine.Encode() != account) throw new Exception("training changed the account");
+    Console.WriteLine($"ok training: part {part} of {count} lessons");
+}
 // every shelf of the store, bought and used
 void Shopping()
 {

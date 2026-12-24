@@ -25,9 +25,11 @@ namespace BankAlHazz
         public static readonly int[] SoloMatchLengthsMinutes = { 15, 30, 45, 60 };
 
         // Turn timers (seconds)
-        public const float TurnTimerClassicSeconds = 60f;
-        public const float TurnTimerQuickSeconds = 35f;
-        public const float AuctionTimerSeconds = 30f;
+        /// <summary>For one throw and everything decided around it, in every match. Runs only while the player chooses.</summary>
+        public const float TurnTimerSeconds = 30f;
+        /// <summary>A player who threw late still gets this long to look at the city they landed on.</summary>
+        public const float LandingSeconds = 10f;
+        public const float AuctionTimerSeconds = 15f;
         public const float TradeResponseSeconds = 20f;
 
         // Building supply (Hasbro classic)
@@ -104,9 +106,9 @@ namespace BankAlHazz
     /// <summary>Match ruleset derived from the chosen match length.</summary>
     public enum MatchRuleset
     {
-        Quick15,   // 15 min: dealt deeds, 3-house hotels, Quick Jail, 35 s turns
+        Quick15,   // 15 min: dealt deeds, 3-house hotels, Quick Jail
         Short30,   // 30 min: short hybrid
-        Standard45,// 45 min: classic building, 60 s turns
+        Standard45,// 45 min: classic building
         Classic60  // 60 min: full classic
     }
 

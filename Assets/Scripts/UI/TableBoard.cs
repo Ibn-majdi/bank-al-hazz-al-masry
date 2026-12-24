@@ -96,7 +96,7 @@ namespace BankAlHazz.UI
             pieces = Ui.Node(parent, "pieces", 0, 0, 0, 0);
 
             var standing = new List<KeyValuePair<float, Action>>();
-            view.DrawOwners(flags, (art, at, size) =>
+            view.DrawOwners(flags, (index, art, at, size) =>
             {
                 Vector2 c = Lay(at);
                 standing.Add(new KeyValuePair<float, Action>(c.y, () => Ui.Img(pieces, art, c.x, c.y + size * .3f, size * .95f, size * .95f)));

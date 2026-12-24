@@ -108,7 +108,7 @@ namespace BankAlHazz.UI
             CityCard(body, p);
             bool can = buyer.CanAfford(price);
             Ui.Btn(body, can ? Localization.Format("buy_for", Localization.Number(price)) : Localization.Get("cant_afford"), SideX, 80, 470, 136,
-                can ? UITheme.Success : UITheme.InkMuted, () => { if (can) answer(true); }, can ? "icon_coin" : null);
+                can ? UITheme.Success : UITheme.InkMuted, () => { if (can) answer(true); }, can ? "icon_coin" : null).gameObject.name = "do-b";
             if (price < p.Price) PowerCardView.Make(body, PowerCards.HalfPrice, SideX, 320, 230);
             Ui.Btn(body, Localization.Get("pass"), SideX, -90, 470, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
         }
@@ -137,10 +137,10 @@ namespace BankAlHazz.UI
             {
                 char what = actions[i];
                 string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? (p.HasHotel ? "sell_hotel" : "sell_house") : what == 'm' ? "mortgage" : "unmortgage";
-                Ui.Btn(body, Localization.Get(key), SideX, y - i * 132, 430, 112, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what));
+                Ui.Btn(body, Localization.Get(key), SideX, y - i * 132, 430, 112, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what)).gameObject.name = "do-" + what + "-" + p.NameEn;
             }
             y -= actions.Length * 132;
-            Ui.Btn(body, Localization.Get("close"), SideX, y, 340, 100, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
+            Ui.Btn(body, Localization.Get("close"), SideX, y, 340, 100, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700).gameObject.name = "close";
         }
 
         // ---- lists -------------------------------------------------------------
@@ -151,14 +151,14 @@ namespace BankAlHazz.UI
             float h = 175 + Mathf.Max(2, (me.Properties.Count + 5) / 6) * 165;
             Ui.Card(body, 0, 0, 1500, h, UITheme.Bg);
             Ui.Txt(body, Localization.Get("my_cities"), 0, h / 2 - 66, 900, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
-            Ui.Btn(body, Localization.Get("close"), -600 * Ui.Dir, h / 2 - 68, 240, 88, UITheme.Primary600, Close);
+            Ui.Btn(body, Localization.Get("close"), -600 * Ui.Dir, h / 2 - 68, 240, 88, UITheme.Primary600, Close).gameObject.name = "close";
             var mine = me.Properties.OrderBy(p => p.IsStreet ? 0 : 1).ThenBy(p => p.Price).ToList();
             if (mine.Count == 0) Ui.Txt(body, Localization.Get("no_cities"), 0, 0, 900, 80, UITheme.H3, UITheme.InkMuted);
             for (int i = 0; i < mine.Count; i++)
             {
                 var p = mine[i];
                 float x = (605 - i % 6 * 242) * Ui.Dir, y = h / 2 - 212 - i / 6 * 165;
-                Ui.Clickable(Ui.Card(body, x, y, 222, 150), () => open(p));
+                Ui.Clickable(Ui.Card(body, x, y, 222, 150), () => open(p)).gameObject.name = "city-" + p.NameEn;
                 Ui.Img(body, "ui_tile", x, y + 52, 210, 36, UITheme.Group(p.Group));
                 Ui.Txt(body, Localization.Pick(p.NameAr, p.NameEn), x, y + 4, 206, 60, 25, p.IsMortgaged ? UITheme.InkMuted : UITheme.Ink, TextAnchor.MiddleCenter, true);
                 if (p.HasHotel) Ui.Img(body, "icon_hotel", x, y - 44, 46, 46);
@@ -175,7 +175,7 @@ namespace BankAlHazz.UI
             Ui.Card(body, 0, -58, 950, h - 160);
             Ui.Img(body, "face_banker_concept", 400 * Ui.Dir, h / 2 - 36, 170, 170);
             Ui.Txt(body, Localization.Get("scores"), 0, h / 2 - 64, 500, 80, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
-            Ui.Btn(body, Localization.Get("close"), -365 * Ui.Dir, h / 2 - 66, 220, 84, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700);
+            Ui.Btn(body, Localization.Get("close"), -365 * Ui.Dir, h / 2 - 66, 220, 84, UITheme.Surface, Close, null, .5f, .5f, UITheme.Primary700).gameObject.name = "close";
             for (int i = 0; i < seats.Count; i++) ScoreRow(body, seats[i], h / 2 - 242 - i * 184, seats[i] == current);
         }
 
@@ -208,7 +208,7 @@ namespace BankAlHazz.UI
             float step = 330, wide = Mathf.Max(1000, n * step + 90);
             Ui.Card(body, 0, 0, wide, 800, UITheme.Bg);
             Ui.Txt(body, Localization.Get("my_cards"), 0, 340, 600, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
-            Ui.Btn(body, Localization.Get("close"), -(wide / 2 - 150) * Ui.Dir, 340, 220, 84, UITheme.Primary600, Close);
+            Ui.Btn(body, Localization.Get("close"), -(wide / 2 - 150) * Ui.Dir, 340, 220, 84, UITheme.Primary600, Close).gameObject.name = "close";
             Ui.Txt(body, Localization.Get(n == 0 ? "no_cards" : "one_card"), 0, -350, wide - 80, 60, 30, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
             for (int i = 0; i < n; i++)
             {
@@ -222,7 +222,7 @@ namespace BankAlHazz.UI
                 {
                     if (!can) return;
                     if (card == PowerCards.Steps) ShowSteps(ahead, use); else use(choice);
-                });
+                }).gameObject.name = "use-" + card;
             }
         }
 
@@ -236,11 +236,11 @@ namespace BankAlHazz.UI
             {
                 int steps = i;
                 float x = (595 - (i - 1) * 238) * Ui.Dir;
-                Ui.Clickable(Ui.Card(body, x, 0, 222, 300), () => use(MatchAction.Card + PowerCards.Steps + steps));
+                Ui.Clickable(Ui.Card(body, x, 0, 222, 300), () => use(MatchAction.Card + PowerCards.Steps + steps)).gameObject.name = "step-" + steps;
                 Ui.Img(body, "dice_" + i, x, 45, 150, 150);
                 Ui.Txt(body, ahead(i), x, -85, 206, 90, 27, UITheme.Ink, TextAnchor.MiddleCenter, true);
             }
-            Ui.Btn(body, Localization.Get("close"), 0, -235, 300, 92, UITheme.Primary600, Close);
+            Ui.Btn(body, Localization.Get("close"), 0, -235, 300, 92, UITheme.Primary600, Close).gameObject.name = "close";
         }
 
         // ---- cards ---------------------------------------------------------------
@@ -276,6 +276,7 @@ namespace BankAlHazz.UI
             {
                 int step = steps[i];
                 bidButtons.Add(Ui.Btn(body, "+" + step, 270 + (250 - i * 250) * Ui.Dir, -70, 235, 124, UITheme.Success, () => bid(step)).gameObject);
+                bidButtons[i].name = "bid-" + step;
             }
             waitText = Ui.Txt(body, "", 270, -170, 760, 60, UITheme.H3, UITheme.InkMuted);
             bidButtons.Add(Ui.Btn(body, Localization.Get("withdraw"), 270, -290, 420, 108, UITheme.Danger, withdraw).gameObject);
@@ -306,6 +307,20 @@ namespace BankAlHazz.UI
             Ui.Btn(body, Localization.Get("leave"), half * 1.27f, -335, 380, 108, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
             var rows = Ui.Group(body, "rows", -half * .82f, 0, 1, .5f, .5f);
             for (int i = 0; i < order.Count; i++) ScoreRow(rows, order[i], (order.Count - 1) * 95 - i * 190, order[i] == winner);
+        }
+
+        /// <summary>The end of the training lesson.</summary>
+        public void ShowTrained(Action free, Action match, Action menu)
+        {
+            var body = Open();
+            Ui.Card(body, 0, 0, 1240, 760);
+            Ui.Img(body, "ui_glow", 0, 330, 520, 420, UITheme.Gold500);
+            Ui.Img(body, "face_banker_concept", 0, 320, 230, 230);
+            Ui.Txt(body, Localization.Get("tr_done"), 0, 160, 1100, 80, UITheme.H1 - 8, UITheme.Primary700, TextAnchor.MiddleCenter, true);
+            Ui.Txt(body, Localization.Get("tr_done_about"), 0, 34, 1080, 160, UITheme.H3, UITheme.Ink);
+            Ui.Btn(body, Localization.Get("tr_free"), 0, -130, 620, 130, UITheme.Success, free, "icon_house").gameObject.name = "free";
+            Ui.Btn(body, Localization.Get("tr_match"), 215 * Ui.Dir, -280, 400, 108, UITheme.Primary600, match, "icon_dice");
+            Ui.Btn(body, Localization.Get("tr_menu"), -215 * Ui.Dir, -280, 400, 108, UITheme.SurfaceAlt, menu, null, .5f, .5f, UITheme.Primary700);
         }
 
         public void AskLeave(Action leave)

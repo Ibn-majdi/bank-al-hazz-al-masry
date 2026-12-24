@@ -51,8 +51,13 @@ namespace BankAlHazz.UI
         private bool onBoard, canManage;
         private string choice;
 
+        private Training training; // null in a real match
+        private Coach coach;
+
         private void Start()
         {
+            var lesson = Link as TrainingLink;
+            if (lesson != null) training = lesson.Training;
             StartGame();
             BuildScreen();
             StartCoroutine(Run(Play()));
@@ -111,6 +116,11 @@ namespace BankAlHazz.UI
             me = seats[Link.MySeat];
             game.StartMatch(seats, plan.Minutes, plan.BoardSize, plan.Seed);
             PowerCards.Deal(seats, plan.Seats.Select(x => x.Cards).ToList(), plan.Seed + 3);
+            if (training != null)
+            {
+                game.ClocksStopped = true;
+                training.Deal(me, seats[1]);
+            }
             foreach (var p in seats) shownCash[p] = p.Cash;
         }
 
@@ -143,6 +153,14 @@ namespace BankAlHazz.UI
             phrases = Ui.Fill(transform, "phrases");
             sheet = Ui.Fill(transform, "sheet");
             dialogs = Ui.Fill(transform, "dialogs").gameObject.AddComponent<Dialogs>();
+            BuildClock();
+            if (training != null)
+            {
+                coach = Ui.Fill(transform, "coach-layer").gameObject.AddComponent<Coach>();
+                coach.Where = new Transform[] { panel, dialogs.transform };
+                coach.Dialogs = dialogs.transform;
+                coach.Skip = PractiseFreely;
+            }
             notice = Ui.Node(transform, "notice", 0, -60, 980, 84, .5f, 1);
         }
 
@@ -235,12 +253,89 @@ namespace BankAlHazz.UI
             Listen();
             int s = Mathf.CeilToInt(game.MatchTimeRemaining);
             string text = game.TimeExpired ? Localization.Get("last_round") : s / 60 + ":" + (s % 60).ToString("00");
-            if (choiceOpen && !game.TimeExpired && game.TurnTimeRemaining < 15) text = Mathf.Max(0, Mathf.CeilToInt(game.TurnTimeRemaining)).ToString();
-            timer.color = choiceOpen && game.TurnTimeRemaining < 15 ? UITheme.Gold500 : Color.white;
+            if (training != null) text = Localization.Get("training");
+            ShowClock();
+            if (training != null) Teach();
             if (text != timerShown) Ui.Set(timer, timerShown = text);
             if (Link.Online) WatchTheRoom();
         }
         private string timerShown, problemShown;
+
+        // ---- the turn clock ----------------------------------------------------------
+
+        private const int Dots = 10, Hurry = 10; // seconds from which the clock turns red
+        private RectTransform clock;
+        private Image clockRing;
+        private Text clockText;
+        private readonly Image[] clockDots = new Image[Dots];
+        private Player choosing; // the person everybody waits for
+        private int clockShown = -1;
+
+        /// <summary>A round clock for whoever is choosing, in their colour. It stays above the cards that open.</summary>
+        private void BuildClock()
+        {
+            clock = Ui.Node(transform, "turn-clock", Edge + 104, -Edge - 268, 164, 164, 0, 1);
+            clockRing = Ui.Img(clock, "ui_circle", 0, 0, 164, 164);
+            Ui.Img(clock, "ui_circle", 0, 0, 150, 150, UITheme.Primary900);
+            for (int i = 0; i < Dots; i++)
+            {
+                float a = Mathf.PI * 2 * i / Dots;
+                clockDots[i] = Ui.Img(clock, "ui_circle", Mathf.Sin(a) * 60, Mathf.Cos(a) * 60, 15, 15);
+            }
+            clockText = Ui.Txt(clock, "", 0, 2, 100, 80, 54, Color.white, TextAnchor.MiddleCenter, true);
+            clock.gameObject.SetActive(false);
+        }
+
+        private void ShowClock()
+        {
+            bool on = choosing != null && training == null && game.MatchRunning && !Ui.Fast;
+            if (clock.gameObject.activeSelf != on) clock.gameObject.SetActive(on);
+            if (!on) { clockShown = -1; return; }
+            float left = Mathf.Max(0, game.TurnTimeRemaining);
+            int s = Mathf.CeilToInt(left);
+            bool hurry = s <= Hurry;
+            float beat = hurry && choosing == me ? 1 + .05f * Mathf.Sin(left * Mathf.PI * 2) : 1;
+            clock.localScale = new Vector3(beat, beat, 1);
+            if (s == clockShown) return;
+            if (choosing == me && s <= 5 && s > 0 && clockShown > s) Sfx.Play("tick", .9f, 1.5f);
+            clockShown = s;
+            Ui.Set(clockText, s.ToString());
+            clockText.color = hurry ? UITheme.Gold500 : Color.white;
+            clockRing.color = hurry ? UITheme.Danger : UITheme.Players[choosing.SeatIndex];
+            for (int i = 0; i < Dots; i++) // they go out clockwise
+                clockDots[i].color = Dots - i <= Mathf.CeilToInt(left * Dots / game.TurnTimerSeconds) ? (hurry ? UITheme.Danger : UITheme.Gold500) : new Color(1, 1, 1, .14f);
+        }
+
+        // ---- training ------------------------------------------------------------------
+
+        private void Teach()
+        {
+            var lesson = training.Now;
+            if (lesson == null || !lesson.Mine || !choiceOpen) { coach.Hide(); return; }
+            coach.Show(lesson, training.Number, training.Count, dialogs.IsOpen ? Coach.Place.Dialog : onBoard ? Coach.Place.Board : Coach.Place.Room);
+        }
+
+        /// <summary>No more lessons: cities, money and cards to try everything with.</summary>
+        private void PractiseFreely()
+        {
+            training.Free(me, seats[1], board);
+            coach.Hide();
+            Sync();
+            if (!choiceOpen) return;
+            if (!canManage) choice = MatchAction.Pass; // the city on offer is a present now
+            else { dialogs.Close(); Panel(panelStatus, panelButtons); }
+        }
+
+        private IEnumerator Graduate()
+        {
+            yield return GoTo(false);
+            Sfx.Play("win");
+            bool free = false;
+            dialogs.ShowTrained(() => free = true, () => App.Instance.ShowMatch(), () => App.Instance.ShowMenu());
+            while (!free) yield return null;
+            dialogs.Close();
+            PractiseFreely();
+        }
 
         private void WatchTheRoom()
         {
@@ -589,21 +684,36 @@ namespace BankAlHazz.UI
         private Property lastManaged;
         private MatchAction act; // the decision that Decide just delivered
 
-        private void Pick(string value) { if (choiceOpen) choice = value; }
+        private void Pick(string value)
+        {
+            if (!choiceOpen) return;
+            if (training != null && !training.Accepts(value)) coach.Nudge();
+            else choice = value;
+        }
+
+        /// <summary>
+        /// The turn clock for a decision. One full clock covers a throw and everything
+        /// decided around it, and only runs while the player is choosing.
+        /// </summary>
+        private enum Clock { Full, GoOn, Landing, Bid }
 
         /// <summary>
         /// Wait for the next decision of the match. On the host it is made here:
         /// by the person holding the phone, by the computer, or by a request from
         /// another phone. Everywhere else it arrives through the link.
         /// </summary>
-        private IEnumerator Decide(Player p, Func<string, bool> allowed, Func<string> computer, string onTimeout, float think = 0, bool newClock = true)
+        private IEnumerator Decide(Player p, Func<string, bool> allowed, Func<string> computer, string onTimeout, float think = 0, Clock time = Clock.GoOn)
         {
             const float Patience = 12; // for a phone that is still showing the last move
             bool mine = p == me, asked = false, decidedHere = false;
             float waited = 0;
+            if (training != null && training.GiveHouses(me, board, bank, game.HousesForHotel)) yield return Raise(board.PropertiesInGroup(Training.Groups[0]));
             choice = null;
             choiceOpen = mine;
-            if (newClock) game.RestartTurnClock();
+            if (time == Clock.Full) game.RestartTurnClock();
+            if (time == Clock.Landing) game.SetTurnClock(Mathf.Max(game.TurnTimeRemaining, GameConfig.LandingSeconds));
+            if (time == Clock.Bid) game.SetTurnClock(GameConfig.AuctionTimerSeconds);
+            game.TurnClockRunning = true;
             while (true)
             {
                 if (Link.MustReplay) yield return StartOver();
@@ -611,17 +721,22 @@ namespace BankAlHazz.UI
                 CatchUp(false);
                 string c = null;
                 bool late = game.TurnTimeRemaining <= 0;
+                choosing = p.IsAI || Link.IsAway(p.SeatIndex) ? null : p;
                 if (Link.IsHost)
                 {
-                    if (p.IsAI || Link.IsAway(p.SeatIndex)) { if (waited >= think) c = computer(); }
+                    if (p.IsAI && training != null && training.Now != null) { if (waited >= think) c = training.Now.Choice; }
+                    else if (p.IsAI || Link.IsAway(p.SeatIndex)) { if (waited >= think) c = computer(); }
                     else if (mine) c = choice ?? (late ? onTimeout : null);
-                    else if (!Link.TryRequest(p.SeatIndex, Link.Position, out c) || !allowed(c)) c = game.TurnTimeRemaining < -Patience ? onTimeout : null;
+                    else if (!Link.TryRequest(p.SeatIndex, Link.Position, out c) || !allowed(c)) c = game.TurnTimeRemaining < -Patience && waited > Patience ? onTimeout : null;
                     if (c != null)
                     {
+                        if (mine && choice == null) News("time_up", me, sayYou: false);
+                        int fixedDice = training == null ? 0 : training.DiceSeed();
+                        if (training != null) training.Next();
                         Link.Commit(new MatchAction
                         {
                             Choice = c,
-                            Seed = c == MatchAction.Roll ? MatchAction.NewSeed() : 0,
+                            Seed = c != MatchAction.Roll ? 0 : fixedDice != 0 ? fixedDice : MatchAction.NewSeed(),
                             SecondsLeft = Mathf.CeilToInt(game.MatchTimeRemaining),
                             LastRound = game.MatchTimeRemaining <= 0 || Link.NearlyFull,
                             Check = game.Fingerprint()
@@ -632,6 +747,7 @@ namespace BankAlHazz.UI
                 }
                 else if (mine && !asked && (choice != null || late))
                 {
+                    if (choice == null) News("time_up", me, sayYou: false);
                     Link.Request(Link.Position, choice ?? onTimeout);
                     asked = true;
                     choiceOpen = false;
@@ -641,7 +757,8 @@ namespace BankAlHazz.UI
                 waited += Time.deltaTime;
                 yield return null;
             }
-            choiceOpen = canManage = false;
+            choiceOpen = canManage = game.TurnClockRunning = false;
+            choosing = null;
             if (mine) dialogs.Close();
             if (Link.Behind > 6) CatchUp(true);
             if (act.Check != game.Fingerprint()) yield return StartOver();
@@ -695,12 +812,50 @@ namespace BankAlHazz.UI
                 case 'u': done = bank.Unmortgage(p, city); break;
             }
             if (!done) return true;
-            Sfx.Play(what == 'h' || what == 't' ? "build" : "coin");
+            if (what == 'h' || what == 't') raised = city; else Sfx.Play("coin");
+            if (what == 'x') lowered = city;
             News(what == 'h' || what == 't' ? "built_in" : what == 'x' ? "sold_in" : what == 'm' ? "mortgaged_it" : "freed_it", p, NameOf(city), p.Cash - before);
             lastManaged = city;
-            reopen = p == me;
-            Sync();
+            reopen = p == me && (training == null || training.Now == null);
+            if (raised == null && lowered == null) Sync();
             return true;
+        }
+
+        private Property raised, lowered; // built on or sold by the last decision, and not shown yet
+
+        /// <summary>What was built or sold is shown on the board, close enough to see it.</summary>
+        private IEnumerator ShowBuilding()
+        {
+            var built = raised;
+            var sold = lowered;
+            raised = lowered = null;
+            if (built != null) yield return Raise(new List<Property> { built });
+            if (sold == null) yield break;
+            if (Ui.Fast) { Sync(); yield break; }
+            yield return GoTo(true);
+            yield return boardView.Zoom(boardView.Centre(SquareOf(sold)), 2.4f);
+            yield return Ui.Wait(.25f);
+            Sync();
+            yield return Ui.Wait(.6f);
+            yield return boardView.Zoom(Vector2.zero, 1);
+        }
+
+        private int SquareOf(Property city) => board.Squares.First(q => q.Property == city).Index;
+
+        /// <summary>New buildings come down on their cities: one close up, several at once from further away.</summary>
+        private IEnumerator Raise(List<Property> cities)
+        {
+            if (cities == null || cities.Count == 0 || Ui.Fast) { Sync(); yield break; }
+            var at = cities.Select(SquareOf).ToList();
+            yield return GoTo(true);
+            Vector2 middle = Vector2.zero;
+            foreach (int i in at) middle += boardView.Centre(i) * (1f / at.Count);
+            bool near = at.All(i => (boardView.Centre(i) - middle).x * (boardView.Centre(i) - middle).x + (boardView.Centre(i) - middle).y * (boardView.Centre(i) - middle).y < 160 * 160);
+            if (near) yield return boardView.Zoom(middle, 2.4f);
+            yield return boardView.Raise(at);
+            Sync();
+            yield return Ui.Wait(near ? .8f : 1.1f);
+            if (near) yield return boardView.Zoom(Vector2.zero, 1);
         }
 
         private static string NameOf(Property p) => Localization.Pick(p.NameAr, p.NameEn);
@@ -781,7 +936,7 @@ namespace BankAlHazz.UI
 
         private IEnumerator AskMain(Player p, string status, object[] button, string main, string computer, float think)
         {
-            bool first = true;
+            bool first = game.CanRoll, done; // a throw brings a new clock
             do
             {
                 if (p == me)
@@ -794,13 +949,18 @@ namespace BankAlHazz.UI
                     if (reopen) OpenCity(lastManaged);
                     reopen = false;
                 }
-                yield return Decide(p, c => c == main || CanManage(p, c) || CanPlay(c), () => Computer(p, computer), main, think, first);
+                yield return Decide(p, c => c == main || CanManage(p, c) || CanPlay(c), () => Computer(p, computer), main, think, first ? Clock.Full : Clock.GoOn);
                 first = false;
                 yield return PlayPower(p);
+                done = !Manage(p) && !Waits();
+                yield return ShowBuilding();
             }
-            while (Manage(p) || Waits());
+            while (!done);
             if (p == me) Panel(status);
         }
+
+        private string panelStatus;
+        private object[][] panelButtons;
 
         /// <summary>
         /// The bottom corners: what to do now under the right thumb, the two lists
@@ -809,6 +969,8 @@ namespace BankAlHazz.UI
         private void Panel(string status, params object[][] buttons) // { key, value, colour, icon }
         {
             Ui.Clear(panel);
+            panelStatus = status;
+            panelButtons = buttons;
             float x = -Edge - MainWidth / 2, y = Edge + BarHeight / 2;
             if (status != "")
             {
@@ -821,12 +983,12 @@ namespace BankAlHazz.UI
             {
                 var b = buttons[i];
                 string value = (string)b[1];
-                Ui.Btn(panel, Localization.Get((string)b[0]), x, y + i * (BarHeight + 14), MainWidth, BarHeight + 8, (Color)b[2], () => Pick(value), (string)b[3], 1, 0);
+                Ui.Btn(panel, Localization.Get((string)b[0]), x, y + i * (BarHeight + 14), MainWidth, BarHeight + 8, (Color)b[2], () => Pick(value), (string)b[3], 1, 0).gameObject.name = "do-" + value;
             }
-            Ui.IconBtn(panel, "icon_house", Edge + BarHeight / 2, y, BarHeight, () => dialogs.ShowMyCities(me, OpenCity), 0, 0);
+            Ui.IconBtn(panel, "icon_house", Edge + BarHeight / 2, y, BarHeight, () => dialogs.ShowMyCities(me, OpenCity), 0, 0).gameObject.name = "my-cities";
             Ui.IconBtn(panel, "icon_trophy", Edge + BarHeight * 1.5f + 12, y, BarHeight, () => dialogs.ShowScores(seats, game.CurrentPlayer), 0, 0);
             float hx = Edge + BarHeight * 2.5f + 24;
-            Ui.IconBtn(panel, "icon_shield", hx, y, BarHeight, OpenHand, 0, 0);
+            Ui.IconBtn(panel, "icon_shield", hx, y, BarHeight, OpenHand, 0, 0).gameObject.name = "my-cards";
             if (me.Cards == "") return;
             Ui.Img(panel, "ui_circle", hx + 38, y + 38, 42, 42, UITheme.Danger, 0, 0);
             Ui.Txt(panel, me.Cards.Length.ToString(), hx + 38, y + 39, 40, 40, 27, Color.white, TextAnchor.MiddleCenter, true, 0, 0);
@@ -848,6 +1010,7 @@ namespace BankAlHazz.UI
             {
                 yield return Turn(game.CurrentPlayer);
                 if (!game.MatchRunning || me.IsBankrupt && !Link.Online) break;
+                if (training != null && training.JustFinished) yield return Graduate();
                 game.EndTurn();
                 yield return Replay(); // whoever sits in jail misses this turn
             }
@@ -897,8 +1060,13 @@ namespace BankAlHazz.UI
             if (act.Choice == MatchAction.AutoBuild)
             {
                 int before = p.Cash;
+                var size = p.Properties.ToDictionary(q => q, q => q.HasHotel ? 9 : q.Houses);
                 ai.BuildPhase(p);
-                if (p.Cash != before) { News("built", p, null, p.Cash - before); Sync(); yield return Ui.Wait(.7f); }
+                if (p.Cash != before)
+                {
+                    News("built", p, null, p.Cash - before);
+                    yield return Raise(p.Properties.Where(q => size[q] != (q.HasHotel ? 9 : q.Houses)).ToList());
+                }
             }
         }
 
@@ -914,7 +1082,8 @@ namespace BankAlHazz.UI
                 dialogs.OfferCity(city, p, price, yes => Pick(yes ? MatchAction.Buy : MatchAction.Pass));
             }
             yield return Decide(p, c => c == MatchAction.Pass || c == MatchAction.Buy && p.CanAfford(price),
-                () => ai.ShouldBuy(p, city) ? MatchAction.Buy : MatchAction.Pass, MatchAction.Pass, .6f);
+                () => ai.ShouldBuy(p, city) ? MatchAction.Buy : MatchAction.Pass, MatchAction.Pass, .6f, Clock.Landing);
+            if (city.IsOwned) yield break; // given away at the end of the training lesson
 
             if (act.Choice == MatchAction.Buy && game.TryBuyCurrentProperty())
             {
@@ -940,6 +1109,7 @@ namespace BankAlHazz.UI
             game.DeclineToBuy();
             if (!auction.IsRunning) yield break;
             int turn = game.Players.IndexOf(game.CurrentPlayer);
+            float kept = game.TurnTimeRemaining; // bidding has a clock of its own
             while (auction.IsRunning)
             {
                 var p = game.Players[turn++ % game.Players.Count];
@@ -949,7 +1119,7 @@ namespace BankAlHazz.UI
                 bool mine = p == me;
                 if (!dialogs.IsAuction && !Ui.Fast) dialogs.ShowAuction(city, step => Pick(MatchAction.Bid + step), () => Pick(MatchAction.OutOfAuction));
                 dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, mine, mine ? null : Localization.Format("wait_player", p.DisplayName));
-                yield return Decide(p, c => c == MatchAction.OutOfAuction || StepOf(c) > 0, () => ComputerBid(p, city), MatchAction.OutOfAuction, .8f);
+                yield return Decide(p, c => c == MatchAction.OutOfAuction || StepOf(c) > 0, () => ComputerBid(p, city), MatchAction.OutOfAuction, .8f, Clock.Bid);
                 int step = StepOf(act.Choice);
                 int bid = Mathf.Min(auction.CurrentBid + step, p.Cash);
                 if (step == 0 || !auction.PlaceBid(p, bid)) auction.Pass(p);
@@ -962,6 +1132,7 @@ namespace BankAlHazz.UI
                 if (!Ui.Fast && !dialogs.IsAuction) dialogs.ShowAuction(city, s => Pick(MatchAction.Bid + s), () => Pick(MatchAction.OutOfAuction));
                 dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, false, null);
             }
+            game.SetTurnClock(kept);
             yield return Ui.Wait(.9f);
             dialogs.Close();
             Sfx.Play("gavel");

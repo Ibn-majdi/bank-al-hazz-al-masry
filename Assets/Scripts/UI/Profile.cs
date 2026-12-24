@@ -46,6 +46,7 @@ namespace BankAlHazz.UI
         /// <summary>The coins for a finished match, once.</summary>
         public static int Finish(IMatchLink link, Player me, bool won)
         {
+            if (link is TrainingLink) return 0;
             int coins = Mine.Finish(link.Plan.Seed, link.Plan.Minutes, won, me.IsBankrupt, link.Plan.Seats[link.MySeat].Cards, me.Cards);
             Save();
             return coins;

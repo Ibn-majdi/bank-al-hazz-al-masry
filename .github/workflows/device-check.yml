@@ -12,6 +12,9 @@ on:
       online:
         description: Play an online match against Tests/online_player.py instead (yes)
         required: false
+      training:
+        description: Play the training lesson instead (yes)
+        required: false
       api:
         description: Android API level (each has its own ARM translator)
         required: false
@@ -60,7 +63,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -feature GLESDynamicVersion -no-snapshot -noaudio -no-boot-anim
-          script: ONLINE=${{ inputs.online }} STARTS=${{ inputs.starts }} bash Tests/device_check.sh
+          script: TRAINING=${{ inputs.training }} ONLINE=${{ inputs.online }} STARTS=${{ inputs.starts }} bash Tests/device_check.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

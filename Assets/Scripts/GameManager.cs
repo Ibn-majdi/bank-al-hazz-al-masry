@@ -86,9 +86,12 @@ namespace BankAlHazz
 
         private int turnsThisRound;
 
-        public float TurnTimerSeconds =>
-            ruleset == MatchRuleset.Quick15 ? GameConfig.TurnTimerQuickSeconds
-                                            : GameConfig.TurnTimerClassicSeconds;
+        public float TurnTimerSeconds => GameConfig.TurnTimerSeconds;
+
+        /// <summary>With ExternalTurnControl: is somebody choosing now? Dice, driving and paying cost no time.</summary>
+        public bool TurnClockRunning;
+        /// <summary>Training has no clocks at all.</summary>
+        public bool ClocksStopped;
 
         public int HousesForHotel =>
             (ruleset == MatchRuleset.Quick15 || ruleset == MatchRuleset.Short30)
@@ -178,13 +181,15 @@ namespace BankAlHazz
 
         /// <summary>Give the current player a full turn clock (the UI calls this when it hands over control).</summary>
         public void RestartTurnClock() => TurnTimeRemaining = TurnTimerSeconds;
+        /// <summary>Put the turn clock at a time, to go on after an auction or to add a little.</summary>
+        public void SetTurnClock(float seconds) => TurnTimeRemaining = seconds;
 
         private void Update()
         {
-            if (!MatchRunning || MatchOver) return;
+            if (!MatchRunning || MatchOver || ClocksStopped) return;
 
             MatchTimeRemaining -= Time.deltaTime;
-            TurnTimeRemaining -= Time.deltaTime;
+            if (!ExternalTurnControl || TurnClockRunning) TurnTimeRemaining -= Time.deltaTime;
 
             if (MatchTimeRemaining <= 0f)
             {
@@ -224,7 +229,7 @@ namespace BankAlHazz
             // bankruptcy. RollDice never ends the turn: the player may still
             // buy, build or mortgage first, then EndTurn is called.
             if (rolledDoubles && !CurrentPlayer.InJail && !CurrentPlayer.IsBankrupt) turnRolled = false;
-            TurnTimeRemaining = TurnTimerSeconds;
+            if (!ExternalTurnControl) TurnTimeRemaining = TurnTimerSeconds;
         }
 
         // ---- Helper cards ------------------------------------------------

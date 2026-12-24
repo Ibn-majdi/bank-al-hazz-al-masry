@@ -46,9 +46,11 @@ namespace BankAlHazz.UI
             Choice("board_size", 652, new[] { 28, 32, 40 }, setup.BoardSize, v => setup.BoardSize = v);
             Choice("match_time", 456, new[] { 15, 30, 45, 60 }, setup.Minutes, v => setup.Minutes = v);
             bool online = App.Instance.Service != null;
-            Ui.Btn(panel, Localization.Get("start_match"), 176 * Ui.Dir, 164, 480, 128, UITheme.Primary600, () => App.Instance.ShowMatch(), "icon_dice");
-            Ui.Btn(panel, Localization.Get("online") + (online ? "" : " - " + Localization.Get("soon")), -256 * Ui.Dir, 164, 340, 116, online ? UITheme.Success : UITheme.SurfaceAlt,
+            Ui.Btn(panel, Localization.Get("start_match"), 218 * Ui.Dir, 164, 392, 128, UITheme.Primary600, () => App.Instance.ShowMatch(), "icon_dice");
+            Ui.Btn(panel, Localization.Get("online") + (online ? "" : " - " + Localization.Get("soon")), -314 * Ui.Dir, 164, 216, 116, online ? UITheme.Success : UITheme.SurfaceAlt,
                 () => { if (online) App.Instance.ShowOnline(); }, null, .5f, .5f, online ? Color.white : UITheme.InkMuted);
+
+            Ui.Btn(panel, Localization.Get("training"), -92 * Ui.Dir, 164, 204, 116, UITheme.Gold500, () => App.Instance.ShowTraining(), null, .5f, .5f, UITheme.Primary900).gameObject.name = "training";
 
             Ui.Btn(panel, Localization.Get("store"), 78 * Ui.Dir, 984, 250, 88, UITheme.Gold500, () => App.Instance.ShowStore(StoreScreen.Shelf), "icon_shopping", .5f, .5f, UITheme.Primary900);
             if (Profile.Mine.GiftReady(Profile.Today)) Ui.Img(panel, "icon_gift", 78 * Ui.Dir - 112 * Ui.Dir, 1022, 62, 62);

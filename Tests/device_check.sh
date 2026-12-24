@@ -98,6 +98,26 @@ if [ -n "$ONLINE" ]; then
   adb logcat -d | grep -E " E Unity|AndroidRuntime" | cut -c1-260 | head -40
   exit 0
 fi
+if [ -n "$TRAINING" ]; then
+  # The guided lesson. Only the right button is accepted, so each round tries every
+  # place the lesson can point at; early rounds show the first houses and the hotel.
+  half=$((C-SIDE)); L=164
+  tap $((half-92)) 916; sleep 14; shot 1-lesson
+  for n in $(seq 15); do
+    adb shell pidof $APP >/dev/null || { echo "CLOSED in round $n"; adb logcat -b crash -d | cut -c1-220 | tail -30; break; }
+    tap $((C+465)) 456; sleep 1; tap $((C+535)) 606; sleep 1            # buy, bid
+    for city in 378 620 135; do                                          # three cities: first and second button
+      tap $L 1001; sleep 1; tap $((C+city)) 496; sleep 1; tap $((C+479)) 367; sleep 1; tap $((C+479)) 498; sleep 1
+      tap $((C+479)) 631; sleep 1; tap $((C+479)) 542; sleep 1; tap $((C-585)) 355; sleep 1
+      [ $n -le 7 ] && [ $city = 378 ] && shot 2-round$n
+    done
+    tap 398 1001; sleep 1; tap $((C-480)) 783; sleep 1; tap $((C+610)) 540; sleep 1; tap $((C-650)) 183; sleep 1 # a card
+    tap $((W-229)) 1004; sleep 5; shot 3-round$n                         # roll or end
+  done
+  echo "alive: $(adb shell pidof $APP)"
+  adb logcat -d | grep -E " E Unity|AndroidRuntime" | cut -c1-260 | head -40
+  exit 0
+fi
 adb shell dumpsys window windows | grep -A30 "$APP" | grep -iE "cutout|mFrame|frame=" | cut -c1-240 | head -8
 tap $((C-SIDE+78)) 96; sleep 4; shot 1a-store      # the store and back
 tap $((C-790)) 78; sleep 4

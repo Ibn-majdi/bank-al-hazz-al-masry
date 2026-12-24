@@ -143,11 +143,42 @@ namespace BankAlHazz.UI
         public void RefreshBuildings()
         {
             Ui.Clear(buildings);
-            DrawOwners(buildings, (art, at, size) => Ui.Img(buildings, art, at.x, at.y, size, size));
+            standing.Clear();
+            DrawOwners(buildings, (square, art, at, size) => standing[square] = (RectTransform)Ui.Img(buildings, art, at.x, at.y, size, size).transform);
+        }
+        private readonly Dictionary<int, RectTransform> standing = new Dictionary<int, RectTransform>(); // the last building of each square
+
+        /// <summary>Show what was built: the new house or hotel comes down on its square.</summary>
+        public IEnumerator Raise(List<int> squares)
+        {
+            RefreshBuildings();
+            var fall = new List<KeyValuePair<RectTransform, Vector2>>();
+            foreach (int i in squares)
+            {
+                RectTransform b;
+                if (!standing.TryGetValue(i, out b)) continue;
+                b.SetAsLastSibling();
+                fall.Add(new KeyValuePair<RectTransform, Vector2>(b, b.anchoredPosition));
+            }
+            yield return Ui.Tween(.45f, k => k * k, k => Fall(fall, new Vector2(0, 130 * (1 - k)), 1 + .8f * (1 - k), 1 + .8f * (1 - k)));
+            Sfx.Play("build");
+            foreach (int i in squares) Light(i, UITheme.Gold500, true);
+            // it squashes a little and stands up again
+            yield return Ui.Tween(.3f, k => k, k => { float s = Mathf.Sin(k * Mathf.PI) * .28f; Fall(fall, new Vector2(0, -s * 14), 1 + s, 1 - s); });
         }
 
-        /// <summary>Owner flags and mortgages lie on the board; houses and hotels are put there by build(art, place, size).</summary>
-        public void DrawOwners(Transform flat, Action<string, Vector2, float> build)
+        private static void Fall(List<KeyValuePair<RectTransform, Vector2>> all, Vector2 off, float wide, float high)
+        {
+            foreach (var b in all)
+            {
+                if (b.Key == null) continue;
+                b.Key.anchoredPosition = b.Value + off;
+                b.Key.localScale = new Vector3(wide, high, 1);
+            }
+        }
+
+        /// <summary>Owner flags and mortgages lie on the board; houses and hotels are put there by build(square, art, place, size).</summary>
+        public void DrawOwners(Transform flat, Action<int, string, Vector2, float> build)
         {
             int side = board.Size / 4;
             foreach (var sq in board.Squares)
@@ -161,11 +192,11 @@ namespace BankAlHazz.UI
                 float len = TileWidth - 10;
                 Ui.Img(flat, "ui_tile", flag.x, flag.y, upright ? len : 14, upright ? 14 : len, UITheme.Players[p.Owner.SeatIndex]);
                 if (p.IsMortgaged) Ui.Img(flat, "ui_tile", c.x, c.y, upright ? len : Corner - 8, upright ? Corner - 8 : len, new Color(.2f, .25f, .35f, .45f));
-                if (p.HasHotel) build("hotel_token", strip + new Vector2(0, 10), 60);
+                if (p.HasHotel) build(sq.Index, "hotel_token", strip + new Vector2(0, 10), Mathf.Clamp(TileWidth * .6f, 60, 76));
                 for (int i = 0; i < p.Houses; i++)
                 {
-                    float o = (i - (p.Houses - 1) / 2f) * 18;
-                    build("house_token", strip + new Vector2(upright ? o : 0, upright ? 0 : -o), 28);
+                    float o = (i - (p.Houses - 1) / 2f) * TileWidth * .22f;
+                    build(sq.Index, "house_token", strip + new Vector2(upright ? o : 0, upright ? 0 : -o), Mathf.Clamp(TileWidth * .34f, 28, 38));
                 }
             }
         }

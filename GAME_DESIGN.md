@@ -63,6 +63,12 @@ polished, animated, competitive, room-based online play.
 - AI acts in 2–5 seconds, never stalls the clock.
 - Random starting player.
 
+### 3.3 Training
+- From the menu: 20 guided steps with fixed dice (roll, buy, auction, house,
+  hotel, rent, court, helper card, mortgage, selling a house, jail, doubles,
+  luck), then free practice with 5,000 EGP and two whole colours. No clock, and
+  it spends and earns nothing (owner's request, 24 Dec 2026).
+
 ### 3.2 Online rooms
 - Host creates a room, sets: board size (28/32/40), match length, turn timer,
   starting cash, GO salary, auctions on/off.
@@ -146,7 +152,7 @@ polished, animated, competitive, room-based online play.
 ### 4.6 Trading, auctions, mortgages
 - **Auction is mandatory:** if you land on an unowned property and decline
   to buy at the printed price, the Banker immediately auctions it. Any
-  player may bid, including the decliner. 20–30 s timer, minimum increment
+  player may bid, including the decliner. 15 s for each bid, minimum increment
   10 EGP.
 - **Trading:** any time; trade **money and properties
   only** — never buildings (sell first), never player loans. Structured
@@ -177,13 +183,16 @@ polished, animated, competitive, room-based online play.
 
 | Match | Ruleset | End |
 |---|---|---|
-| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses; auctions ON; 35 s turn timer | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
-| 30 min (solo / 4p Quick) | Same hybrid, or deal 3 deeds free; hotel after 3; 45–60 s turns | Clock → finish round → richest. Or first bankruptcy ends it. |
-| 45 min (4p Standard) | Classic building (4 houses), 60 s turns; optional 2 paid dealt deeds | Clock → finish round → richest; or last-player-standing if near. |
-| 60 min (4p Classic) | Full classic; 60 s turns; no dealt deeds | Last-player-standing first; otherwise clock → richest. |
+| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses; auctions ON | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
+| 30 min (solo / 4p Quick) | Same hybrid, or deal 3 deeds free; hotel after 3 | Clock → finish round → richest. Or first bankruptcy ends it. |
+| 45 min (4p Standard) | Classic building (4 houses); optional 2 paid dealt deeds | Clock → finish round → richest; or last-player-standing if near. |
+| 60 min (4p Classic) | Full classic; no dealt deeds | Last-player-standing first; otherwise clock → richest. |
 
-- Turn timer default **60 s** (35 s in 15-min Quick), paused during auctions
-  and trade responses (separate 20–30 s timers).
+- Turn timer **30 s in every match** (owner, 24 Dec 2026): one clock for a throw
+  and everything decided around it. It runs only while the player chooses, not
+  during dice, driving or paying. A double brings a new 30 s.
+  Implementation choices: at least 10 s to decide on the city one landed on, and
+  15 s for each auction bid.
 - On timeout: auto-roll / decline purchase / pass bid / decline trade / end
   manage — **never auto-buy, auto-build or auto-accept a trade**.
 - Show a live net-worth leaderboard in the last 5 minutes.

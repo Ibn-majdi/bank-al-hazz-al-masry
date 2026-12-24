@@ -113,9 +113,20 @@ namespace BankAlHazz.UI
             Play(new LocalLink(plan));
         }
 
+        /// <summary>The lesson, then free practice. It costs nothing and earns nothing.</summary>
+        public void ShowTraining()
+        {
+            var plan = new MatchPlan { BoardSize = Training.BoardSize, Minutes = Training.Minutes, Seed = Training.Seed };
+            var mine = Profile.Seat("", MenuScreen.Avatars[Setup.Avatar]);
+            mine.Cards = "";
+            plan.Seats.Add(mine);
+            plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + 1) % 4], Vehicle = Account.ComputerVehicle(plan.Seats) });
+            Play(new TrainingLink(plan));
+        }
+
         public void Play(IMatchLink link)
         {
-            Profile.Enter(link);
+            if (!(link is TrainingLink)) Profile.Enter(link);
             Open<MatchScreen>("Match").Link = link;
             Sfx.Music("music_match");
         }
