@@ -113,24 +113,64 @@ namespace BankAlHazz.Tests
             Assert.All(new LuckDeck().Cards.Concat(new CourtDeck().Cards), c => Assert.True(c.Amount > 0 || c.Effect == CardEffect.AdvanceToGo || c.Effect == CardEffect.GoToJail));
         }
 
-        [Fact]
-        public void AuctionClosesWithNoSaleWhenEverybodyPasses()
+        /// <summary>The first city, in the hands of whoever plays now.</summary>
+        private Property Owned()
         {
             var lot = board.GetSquare(1).Property;
-            auction.StartAuction(lot, game.Players);
-            foreach (var p in game.Players.ToList()) auction.Pass(p);
-            Assert.False(auction.IsRunning);
-            Assert.Null(lot.Owner);
+            lot.Owner = game.CurrentPlayer;
+            game.CurrentPlayer.Properties.Add(lot);
+            return lot;
         }
 
         [Fact]
-        public void TheOnlyPlayerLeftInAnAuctionMayStillBid()
+        public void AnAuctionWithoutBidsLeavesTheCityWithItsOwner()
         {
-            var lot = board.GetSquare(1).Property;
-            auction.StartAuction(lot, game.Players);
-            auction.Pass(game.Players[0]);
-            Assert.True(auction.PlaceBid(game.Players[1], 10));
-            Assert.True(auction.IsRunning || lot.Owner == game.Players[1]);
+            var seller = game.CurrentPlayer;
+            var lot = Owned();
+            int cash = seller.Cash;
+            Assert.True(game.StartAuction(seller, lot, MatchAction.OpenAtHalf));
+            Assert.False(auction.IsBidding(seller));
+            foreach (var p in game.Players.ToList()) auction.Pass(p);
+            Assert.False(auction.IsRunning);
+            Assert.Same(seller, lot.Owner);
+            Assert.Equal(cash, seller.Cash);
+            Assert.False(game.CanAuction(seller, lot)); // once in a turn
+        }
+
+        [Fact]
+        public void TheHighestBidGoesToTheSeller()
+        {
+            var seller = game.CurrentPlayer;
+            var lot = Owned();
+            int cash = seller.Cash;
+            Assert.True(game.StartAuction(seller, lot, MatchAction.OpenAtPrice));
+            var buyer = game.Players.First(p => p != seller);
+            int had = buyer.Cash;
+            Assert.False(auction.PlaceBid(seller, lot.Price + 10));
+            Assert.False(auction.PlaceBid(buyer, lot.Price));
+            Assert.True(auction.PlaceBid(buyer, lot.Price + 10));
+            foreach (var p in game.Players.ToList()) if (p != buyer) auction.Pass(p);
+            Assert.False(auction.IsRunning);
+            Assert.Same(buyer, lot.Owner);
+            Assert.Contains(lot, buyer.Properties);
+            Assert.DoesNotContain(lot, seller.Properties);
+            Assert.Equal(cash + lot.Price + 10, seller.Cash);
+            Assert.Equal(had - lot.Price - 10, buyer.Cash);
+        }
+
+        [Fact]
+        public void OnlyAFreeCityOfTheirOwnCanBeOffered()
+        {
+            var seller = game.CurrentPlayer;
+            Assert.False(game.CanAuction(seller, board.GetSquare(1).Property)); // the Bank's
+            var lot = Owned();
+            Assert.True(game.CanAuction(seller, lot));
+            Assert.False(game.CanAuction(game.Players.First(p => p != seller), lot));
+            lot.IsMortgaged = true;
+            Assert.False(game.CanAuction(seller, lot));
+            lot.IsMortgaged = false;
+            lot.Houses = 1;
+            Assert.False(game.CanAuction(seller, lot));
         }
 
         [Fact]

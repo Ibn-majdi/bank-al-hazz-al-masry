@@ -121,6 +121,7 @@ namespace BankAlHazz.UI
             else if (bank.CanBuildHouse(owner, p, out reason)) can += "h";
             if (p.Houses > 0 || p.HasHotel) can += "x";
             if (!p.IsMortgaged && (!p.IsStreet || game.GroupHasNoBuildings(p.Group))) can += "m";
+            if (game.CanAuction(owner, p)) can += MatchAction.OpenAtHalf;
             if (p.IsMortgaged && owner.CanAfford(p.UnmortgageCost)) can += "u";
             return can;
         }
@@ -136,7 +137,7 @@ namespace BankAlHazz.UI
             for (int i = 0; i < actions.Length; i++)
             {
                 char what = actions[i];
-                string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? (p.HasHotel ? "sell_hotel" : "sell_house") : what == 'm' ? "mortgage" : "unmortgage";
+                string key = what == 'h' ? "build_house" : what == 't' ? "build_hotel" : what == 'x' ? (p.HasHotel ? "sell_hotel" : "sell_house") : what == 'm' ? "mortgage" : what == MatchAction.OpenAtHalf ? "hold_auction" : "unmortgage";
                 Ui.Btn(body, Localization.Get(key), SideX, y - i * 132, 430, 112, what == 'h' || what == 't' ? UITheme.Success : UITheme.Primary600, () => act(what)).gameObject.name = "do-" + what + "-" + p.NameEn;
             }
             y -= actions.Length * 132;
@@ -257,7 +258,26 @@ namespace BankAlHazz.UI
 
         // ---- auction ---------------------------------------------------------------
 
-        public void ShowAuction(Property p, Action<int> bid, Action withdraw)
+        /// <summary>The seller names the price the auction opens at.</summary>
+        public void AskOpening(Property p, Action<char> open)
+        {
+            var body = Open(Close);
+            Ui.Card(body, 0, 0, 1300, 620, UITheme.Bg);
+            Ui.Img(body, "ui_card", 0, 240, 1300, 140, UITheme.Group(p.Group));
+            Ui.Txt(body, Localization.Get("auction") + ": " + Localization.Pick(p.NameAr, p.NameEn), 0, 242, 1200, 100, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
+            Ui.Txt(body, Localization.Get("opening_ask"), 0, 128, 1200, 70, UITheme.H3, UITheme.Ink, TextAnchor.MiddleCenter, true);
+            char[] ways = { MatchAction.OpenAtHalf, MatchAction.OpenAtPrice, MatchAction.OpenHigh };
+            for (int i = 0; i < ways.Length; i++)
+            {
+                char how = ways[i];
+                float x = (410 - i * 410) * Ui.Dir;
+                Ui.Btn(body, Localization.Format("money", Localization.Number(GameManager.OpeningPrice(p, how))), x, -42, 300, 124, UITheme.Success, () => open(how)).gameObject.name = "open-" + how;
+                Ui.Txt(body, Localization.Get("opening_" + how), x, -132, 380, 44, 27, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            }
+            Ui.Btn(body, Localization.Get("close"), 0, -230, 300, 92, UITheme.Primary600, Close).gameObject.name = "close";
+        }
+
+        public void ShowAuction(Property p, Player seller, Action<int> bid, Action withdraw)
         {
             var body = Open();
             IsAuction = true;
@@ -267,8 +287,9 @@ namespace BankAlHazz.UI
             Ui.Card(body, 0, 0, 1400, 860);
             Ui.Img(body, "ui_card", 0, 350, 1400, 160, tint);
             Ui.Txt(body, Localization.Get("auction") + ": " + Localization.Pick(p.NameAr, p.NameEn), 0, 352, 1300, 100, UITheme.H2, Color.white, TextAnchor.MiddleCenter, true);
-            Ui.Img(body, "money_set", -390, -10, 500, 320);
-            Ui.Txt(body, Localization.Get("price") + ": " + Localization.Format("money", Localization.Number(p.Price)), -390, -250, 520, 60, UITheme.H3, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            Ui.Img(body, "money_set", -390, 40, 500, 320);
+            Ui.Txt(body, Localization.Get("price") + ": " + Localization.Format("money", Localization.Number(p.Price)), -390, -200, 520, 60, UITheme.H3, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
+            Ui.Txt(body, Localization.Get("seller") + ": " + seller.DisplayName, -390, -270, 520, 60, UITheme.H3, UITheme.Primary700, TextAnchor.MiddleCenter, true);
             bidText = Ui.Txt(body, "0", 270, 175, 760, 120, 96, UITheme.Primary600, TextAnchor.MiddleCenter, true);
             bidderText = Ui.Txt(body, Localization.Get("no_bids"), 270, 75, 760, 50, UITheme.H3, UITheme.Ink);
             int[] steps = { 10, 50, 100 };

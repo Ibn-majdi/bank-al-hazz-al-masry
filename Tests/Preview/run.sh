@@ -20,7 +20,7 @@ play 2 2340x1080 en 3 28 15
 play 3 2400x1080 ar 3 40 60
 play 4 1920x1440 ar 2 32 30
 # phones playing together: a normal match, a lost phone, a host who leaves, one who comes back, a bad connection
-for s in idle two rejoin hostleaves hostrejoin badnet training training1 training2 training3; do play 5 2340x1080 ar 1 40 15 $s; done
+for s in idle build two rejoin hostleaves hostrejoin badnet training training1 training2 training3; do play 5 2340x1080 ar 1 40 15 $s; done
 for p in $PIDS; do wait $p; done
 if [ "$2" = render ]; then
   PIDS=""

@@ -89,8 +89,11 @@ namespace BankAlHazz
         // choices
         public const string Roll = "r", End = "e", Buy = "b", Pass = "p", OutOfAuction = "o", AutoBuild = "a", Card = "k";
         public const string Bid = "+"; // +10, +50, +100
-        // property choices are a letter and a square: h12 house, t12 hotel, x12 sell, m12 mortgage, u12 lift mortgage
-        private const string PropertyLetters = "htxmu";
+        // property choices are a letter and a square: h12 house, t12 hotel, x12 sell, m12 mortgage, u12 lift mortgage,
+        // and an auction that opens at half the price s12, at the price f12, or at one and a half d12
+        public const char OpenAtHalf = 's', OpenAtPrice = 'f', OpenHigh = 'd';
+        public static bool IsAuction(char what) => what == OpenAtHalf || what == OpenAtPrice || what == OpenHigh;
+        private const string PropertyLetters = "htxmusfd";
 
         // helper cards are k and the card's letter, then the number of steps for the one that moves: ks, kg4
         public static bool IsCard(string choice, out char card, out int steps)

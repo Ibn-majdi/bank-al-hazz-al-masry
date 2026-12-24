@@ -20,7 +20,7 @@ cards, and cinematic realistic visuals.
 | Solo mode | 2 players vs AI, timed 15 / 30 / 45 / 60 min, player picks duration before start, computer is banker automatically |
 | Online mode | Rooms inside the game, invite / code, up to 4 players. Bank is a virtual character, not a player seat: standing on the left of the table, next to a scoreboard, cashier drawer in front. Tapping the scoreboard shows each player's score/balance, cities owned, and whose turn it is. Classic open (1 hour+, players decide) |
 | Board | Selectable 28 / 32 / 40 squares, room creator chooses |
-| Rules | Hasbro classic: start 1500 EGP, GO 200 EGP, jail fine 50 EGP, houses 50/100/150/200 by colour group, hotel after 4 houses (3 in 15-min Quick), auctions ON, trading cash/deeds/jail cards only, mortgage half price +10% to lift |
+| Rules | Hasbro classic: start 1500 EGP, GO 200 EGP, jail fine 50 EGP, houses 50/100/150/200 by colour group, hotel after 4 houses (3 in 15-min Quick), players may auction their own cities, trading cash/deeds/jail cards only, mortgage half price +10% to lift |
 | Monetization | Free with in-app purchases: characters/pieces, board skins, in-game currency |
 | Tokens | Transport means only, cosmetic, no gameplay advantage. Starting free token: bicycle. Store: normal car, luxury car, electric scooter, tuk-tuk, private plane — each with its own movement animation. Bundle = piece shape + player avatar |
 | Avatars | Famous Egyptian (mostly) / Arab characters |
@@ -52,7 +52,7 @@ ProjectSettings/ Unity project settings
 | `Property.cs` | Price / rent / house ladder 60–400 EGP, rent tiers, mortgage |
 | `ChanceDeck.cs` | 16 Chance cards |
 | `CommunityChestDeck.cs` | 16 Community Chest cards |
-| `Auction.cs` | Mandatory auction when a property is declined |
+| `Auction.cs` | A player auctions a property of their own |
 | `Trade.cs` | Structured offers: cash + deeds + jail cards |
 | `AIManager.cs` | Easy / Normal / Hard AI opponents |
 | `MatchLink.cs` | What travels between phones: the match plan and one short entry per decision |

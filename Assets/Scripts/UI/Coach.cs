@@ -93,7 +93,7 @@ namespace BankAlHazz.UI
             Ui.Img(bubble, "face_banker_concept", (w / 2 - 62) * d, 0, 100, 100);
             Ui.Txt(bubble, text, (side - 124) / 2 * d, 2, w - side - 134, h - 16, size, UITheme.Primary900, TextAnchor.MiddleCenter, true);
             Ui.Txt(bubble, steps, -(w / 2 - side / 2 - 4) * d, 36, side - 20, 40, UITheme.Caption + 2, UITheme.InkMuted, TextAnchor.MiddleCenter, true);
-            // the city on auction is not anybody's yet, so nothing can be given away here
+            // in the middle of an auction nothing can be given away
             if (shown.Choice != MatchAction.Bid) SkipButton(-(w / 2 - side / 2 - 4) * d, -26, side - 20, skip);
         }
 

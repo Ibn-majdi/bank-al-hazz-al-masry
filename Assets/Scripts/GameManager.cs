@@ -176,6 +176,7 @@ namespace BankAlHazz
         {
             turnRolled = false;
             cardPlayed = false;
+            offeredThisTurn.Clear();
             TurnTimeRemaining = TurnTimerSeconds;
         }
 
@@ -345,8 +346,7 @@ namespace BankAlHazz
         {
             if (!property.IsOwned)
             {
-                // UI offers Buy; declining starts a mandatory auction.
-                // GameManager exposes the choice via TryBuy / DeclineToBuy.
+                // The UI offers to buy it (TryBuyCurrentProperty) or to skip it.
                 return;
             }
             if (property.Owner == player) return;
@@ -383,12 +383,28 @@ namespace BankAlHazz
             return true;
         }
 
-        /// <summary>Decline to buy: the Bank immediately auctions the property.</summary>
-        public void DeclineToBuy()
+        // ---- Auctions of the player's own property ---------------------------
+
+        private readonly HashSet<Property> offeredThisTurn = new HashSet<Property>();
+
+        /// <summary>
+        /// The current player may put up an unmortgaged property without buildings in
+        /// its group, once in a turn.
+        /// </summary>
+        public bool CanAuction(Player owner, Property city) =>
+            MatchRunning && owner == CurrentPlayer && city.Owner == owner && !city.IsMortgaged && Players.Count > 1
+            && !offeredThisTurn.Contains(city) && (!city.IsStreet || GroupHasNoBuildings(city.Group));
+
+        /// <summary>The opening prices a seller chooses from: half the printed price, all of it, or half as much again.</summary>
+        public static int OpeningPrice(Property city, char how) =>
+            how == MatchAction.OpenAtHalf ? city.MortgageValue : how == MatchAction.OpenAtPrice ? city.Price : city.Price * 3 / 2;
+
+        public bool StartAuction(Player owner, Property city, char how)
         {
-            var sq = board.GetSquare(CurrentPlayer.Position);
-            if (sq.Property == null || sq.Property.IsOwned) return;
-            auction.StartAuction(sq.Property, Players);
+            if (!CanAuction(owner, city)) return false;
+            offeredThisTurn.Add(city);
+            auction.StartAuction(city, owner, Players, OpeningPrice(city, how));
+            return true;
         }
 
         // ---- Jail ----------------------------------------------------------
@@ -528,9 +544,8 @@ namespace BankAlHazz
             }
             else
             {
-                // Owed to the Bank. The rules say the Bank auctions these one by
-                // one; Auction holds a single lot, so starting several would lose
-                // all but the last. They go back on the board unowned instead.
+                // Owed to the Bank, which holds no auctions: its cities go back on
+                // the board without an owner.
                 debtor.Cash = 0;
                 foreach (var p in new List<Property>(debtor.Properties))
                 {

@@ -28,6 +28,7 @@ if (args.Length <= 8) { Shopping(); Dressing(); }
 if (args.Length > 8 && args[8] == "poses") { OnlineRun.Poses(Shot); Save(); return; }
 if (args.Length > 8 && args[8].StartsWith("training")) { Lessons(); Save(); return; }
 if (args.Length > 8 && args[8] == "idle") { Idle(); Save(); return; }
+if (args.Length > 8 && args[8] == "build") { BuildThenRoll(); return; }
 if (args.Length > 8) { OnlineRun.Go(args[8], rng, Shot); Save(); return; }
 App.Instance.ShowMatch(); World.Frame();
 var match = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
@@ -90,6 +91,28 @@ World.Frame();
 Save();
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
 
+// building leaves the camera on the board; the throw after it must not meet the clock
+void BuildThenRoll()
+{
+    App.Instance.ShowMatch(); World.Frame();
+    var screen = World.Active(World.Roots).SelectMany(t => t.gameObject.parts).OfType<MatchScreen>().Single();
+    T Get<T>(string n) => (T)typeof(MatchScreen).GetField(n, BindingFlags.NonPublic | BindingFlags.Instance).GetValue(screen);
+    void Choose(string c) { typeof(MatchScreen).GetMethod("Pick", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(screen, new object[] { c }); }
+    var g = screen.GetComponent<GameManager>(); var me = g.Players[0]; var town = Get<Board>("board");
+    foreach (var c in town.PropertiesInGroup(PropertyGroup.Brown)) { c.Owner = me; me.Properties.Add(c); }
+    bool built = false, thrown = false; int dice = 0;
+    for (int f = 0; f < 20000 && dice < 20; f++)
+    {
+        World.Frame();
+        if (Find("die") != null && Find("turn-clock") != null) throw new Exception("The clock is over the dice");
+        if (thrown && Find("die") != null) dice++;
+        if (Get<bool>("choiceOpen") && Get<bool>("canManage") && g.CanRoll && !thrown) { if (!built) { built = true; Choose("h1"); } else { thrown = true; if (!Get<bool>("onBoard")) throw new Exception("build: not on the board"); Choose(MatchAction.Roll); } }
+        else if (Get<bool>("choiceOpen") && !thrown) Choose(MatchAction.End);
+    }
+    if (dice < 20) throw new Exception("build: no dice");
+    Console.WriteLine("ok build: a house, then the dice");
+}
+
 // a player who never presses anything: the clock makes the safe choices, and nothing is bought or built
 void Idle()
 {
@@ -125,7 +148,7 @@ void Lessons()
             if (g.CurrentPlayer == null || g.Players.Any(q => q.Cash < 0)) throw new Exception("training: money");
             if (World.Active(World.Roots).Any(t => t.gameObject.name == "turn-clock")) throw new Exception("training: a clock");
             // the houses coming down
-            if (leave == 0 && teacher.Number is 6 or 7 or 8 or 15 && Get<bool>("onBoard") && !Get<bool>("choiceOpen") && Find("die") == null && Find("house_token") != null && f % 5 == 0) Shot($"raise-{f:00000}");
+            if (leave == 0 && teacher.Number is 6 or 7 or 8 or 16 && Get<bool>("onBoard") && !Get<bool>("choiceOpen") && Find("die") == null && Find("house_token") != null && f % 5 == 0) Shot($"raise-{f:00000}");
             var d = Find("dialog");
             if (d != null && World.Active(new[] { d }).FirstOrDefault(t => t.gameObject.name == "free") is Transform done)
             {
@@ -196,7 +219,7 @@ void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? 
 string Kind(Transform d)
 {
     bool Has(string n) => World.Active(new[] { d }).Any(t => t.gameObject.name == n);
-    if (Has("icon_trophy")) return "99-winner"; if (Has("hand")) return "16-hand"; if (Has("money_set")) return "11-auction"; if (Has("tap") || Has("court_card") || Has("community_card")) return "09-card";
+    if (Has("icon_trophy")) return "99-winner"; if (Has("hand")) return "16-hand"; if (Has("money_set")) return "11-auction"; if (Has("open-f")) return "11-opening"; if (Has("tap") || Has("court_card") || Has("community_card")) return "09-card";
     if (Has("window")) return asking() && !World.Active(new[] { d }).Any(t => t.gameObject.GetComponent<Text>()?.text.Contains(ArabicShaper.Shape(Localization.Get("owner"))) == true) ? "07-city" : "12-city-manage";
     return Has("face_banker_concept") ? "13-scores" : "14-my-cities";
     bool asking() => (bool)Field("choiceOpen");

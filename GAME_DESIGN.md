@@ -64,14 +64,14 @@ polished, animated, competitive, room-based online play.
 - Random starting player.
 
 ### 3.3 Training
-- From the menu: 20 guided steps with fixed dice (roll, buy, auction, house,
-  hotel, rent, court, helper card, mortgage, selling a house, jail, doubles,
+- From the menu: 21 guided steps with fixed dice (roll, buy, bid, house,
+  hotel, rent, court, helper card, mortgage, holding an auction, selling a house, jail, doubles,
   luck), then free practice with 5,000 EGP and two whole colours. No clock, and
   it spends and earns nothing (owner's request, 24 Dec 2026).
 
 ### 3.2 Online rooms
 - Host creates a room, sets: board size (28/32/40), match length, turn timer,
-  starting cash, GO salary, auctions on/off.
+  starting cash, GO salary.
 - Invite by link or room code; players enter the code to join.
 - Up to 4 playing seats. Bank is virtual, not a player seat: standing on the
   left, scoreboard beside him, cashier drawer in front. The server is the
@@ -150,10 +150,14 @@ polished, animated, competitive, room-based online play.
   taxes, cases, one card to jail. Texts and amounts are proposals, easy to edit.
 
 ### 4.6 Trading, auctions, mortgages
-- **Auction is mandatory:** if you land on an unowned property and decline
-  to buy at the printed price, the Banker immediately auctions it. Any
-  player may bid, including the decliner. 15 s for each bid, minimum increment
-  10 EGP.
+- **Landing on a free city: buy or skip.** Skipping does nothing; the Bank
+  holds no auctions (owner, 24 Dec 2026; differs from Hasbro).
+- **Auction:** the player whose turn it is may put up a property of their own,
+  beside mortgaging it. The highest bid goes to the seller, who does not bid;
+  with no bid it stays with them. 15 s for each bid, minimum increment 10 EGP.
+  Implementation choices: the seller opens at half the price, the price, or one
+  and a half; once per property in a turn; not mortgaged, and no buildings in
+  its group. The computer offers a city when it has less than 200 EGP.
 - **Trading:** any time; trade **money and properties
   only** — never buildings (sell first), never player loans. Structured
   offers only (cash + deeds, both sides); no unenforceable
@@ -169,8 +173,8 @@ polished, animated, competitive, room-based online play.
 ### 4.8 Bankruptcy and winning
 - Bankrupt if you owe more than you can raise after selling buildings
   (half price) and mortgaging. You are out, token removed.
-- Owe another player: they get everything of value. Owe the Bank: the Bank
-  auctions your properties.
+- Owe another player: they get everything of value. Owe the Bank: your
+  properties go back on the board without an owner.
 - Classic / untimed: **last player not bankrupt wins**.
 - Timed matches: bankruptcy still eliminates immediately; when the clock
   ends, finish the current round so every player has had the same number of
@@ -183,7 +187,7 @@ polished, animated, competitive, room-based online play.
 
 | Match | Ruleset | End |
 |---|---|---|
-| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses; auctions ON | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
+| 15 min (solo 2p, Quick) | Deal 2 deeds, pay for them; hotel after 3 houses | Clock → finish round → richest by valuation. Bankruptcy ends it at once. |
 | 30 min (solo / 4p Quick) | Same hybrid, or deal 3 deeds free; hotel after 3 | Clock → finish round → richest. Or first bankruptcy ends it. |
 | 45 min (4p Standard) | Classic building (4 houses); optional 2 paid dealt deeds | Clock → finish round → richest; or last-player-standing if near. |
 | 60 min (4p Classic) | Full classic; no dealt deeds | Last-player-standing first; otherwise clock → richest. |

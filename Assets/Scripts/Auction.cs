@@ -4,45 +4,33 @@ using UnityEngine;
 namespace BankAlHazz
 {
     /// <summary>
-    /// Mandatory auction (Hasbro): when a player lands on an unowned property
-    /// and declines to buy it at the printed price, the Bank immediately
-    /// auctions it. Any player may bid, including the decliner.
-    /// 20–30 s timer, minimum increment 10 EGP. Pass = out.
+    /// A player puts a property of their own up for auction (owner's rule, 24 Dec
+    /// 2026: the Bank never auctions; landing on a free city is buy or skip).
+    /// The seller names the opening price and does not bid; the highest bid goes
+    /// to the seller. Without a bid the property stays where it is.
     /// </summary>
     public class Auction : MonoBehaviour
     {
         public Property Property { get; private set; }
+        public Player Seller { get; private set; }
         public bool IsRunning { get; private set; }
+        /// <summary>The highest bid, or the opening price while nobody has bid.</summary>
         public int CurrentBid { get; private set; }
         public Player CurrentBidder { get; private set; }
 
         private readonly List<Player> activeBidders = new List<Player>();
-        private float timerSeconds;
 
-        public float TimeRemaining => timerSeconds;
-        /// <summary>The solo UI pauses the clock while the computer players think.</summary>
-        public bool TimerPaused;
         public bool IsBidding(Player player) => activeBidders.Contains(player);
 
-        public event System.Action<Player, int> OnBidPlaced;
-        public event System.Action<Player, int> OnAuctionFinished; // winner (null = no sale), price
-
-        public void StartAuction(Property property, List<Player> players, float durationSeconds = GameConfig.AuctionTimerSeconds)
+        public void StartAuction(Property property, Player seller, List<Player> players, int opening)
         {
             Property = property;
+            Seller = seller;
             IsRunning = true;
-            CurrentBid = 0;
+            CurrentBid = opening;
             CurrentBidder = null;
-            timerSeconds = durationSeconds;
             activeBidders.Clear();
-            activeBidders.AddRange(players);
-        }
-
-        private void Update()
-        {
-            if (!IsRunning || TimerPaused) return;
-            timerSeconds -= Time.deltaTime;
-            if (timerSeconds <= 0f) Finish();
+            foreach (var p in players) if (p != seller) activeBidders.Add(p);
         }
 
         /// <summary>Place a bid. Must exceed the current bid by at least the minimum increment.</summary>
@@ -53,32 +41,28 @@ namespace BankAlHazz
             if (!player.CanAfford(amount)) return false;
             CurrentBid = amount;
             CurrentBidder = player;
-            timerSeconds = GameConfig.AuctionTimerSeconds; // reset the clock on a new bid
-            OnBidPlaced?.Invoke(player, amount);
+            // Everyone else is already out: the bid wins.
+            if (activeBidders.Count == 1) Finish();
             return true;
         }
 
         public void Pass(Player player)
         {
+            if (!IsRunning) return;
             activeBidders.Remove(player);
             // Last bidder standing wins; if everybody passed, there is no sale.
             if (activeBidders.Count == 0 || (activeBidders.Count == 1 && CurrentBidder == activeBidders[0])) Finish();
         }
 
-        /// <summary>End now: the highest bid wins.</summary>
-        public void Close() { if (IsRunning) Finish(); }
-
         private void Finish()
         {
             IsRunning = false;
-            if (CurrentBidder != null)
-            {
-                CurrentBidder.Pay(CurrentBid);
-                CurrentBidder.Properties.Add(Property);
-                Property.Owner = CurrentBidder;
-            }
-            // If nobody bid, the property stays with the Bank.
-            OnAuctionFinished?.Invoke(CurrentBidder, CurrentBid);
+            if (CurrentBidder == null) return;
+            CurrentBidder.Pay(CurrentBid);
+            Seller.Receive(CurrentBid);
+            Seller.Properties.Remove(Property);
+            CurrentBidder.Properties.Add(Property);
+            Property.Owner = CurrentBidder;
         }
     }
 }

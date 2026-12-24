@@ -88,7 +88,6 @@ namespace BankAlHazz.UI
             board = gameObject.AddComponent<Board>();
             bank = gameObject.AddComponent<Bank>();
             auction = gameObject.AddComponent<Auction>();
-            auction.TimerPaused = true;
             game = gameObject.AddComponent<GameManager>();
             game.Initialize(board, bank, dice = gameObject.AddComponent<Dice>(), gameObject.AddComponent<LuckDeck>(),
                 gameObject.AddComponent<CourtDeck>(), auction, gameObject.AddComponent<Trade>());
@@ -314,7 +313,7 @@ namespace BankAlHazz.UI
             coach.Hide();
             Sync();
             if (!choiceOpen) return;
-            if (!canManage) choice = MatchAction.Pass; // the city on offer is a present now
+            if (!canManage) choice = MatchAction.Pass; // the city on offer may be a present now
             else { dialogs.Close(); Panel(panelStatus, panelButtons); }
         }
 
@@ -751,6 +750,7 @@ namespace BankAlHazz.UI
             }
             choiceOpen = canManage = game.TurnClockRunning = false;
             choosing = null;
+            ShowClock(); // gone now, not a frame later: the dice may already be falling
             if (mine) dialogs.Close();
             if (Link.Behind > 6) CatchUp(true);
             if (act.Check != game.Fingerprint()) yield return StartOver();
@@ -783,6 +783,7 @@ namespace BankAlHazz.UI
             int square;
             if (!MatchAction.IsProperty(c, out what, out square) || square >= board.Size) return false;
             var city = board.GetSquare(square).Property;
+            if (city != null && MatchAction.IsAuction(what)) return game.CanAuction(p, city);
             return city != null && city.Owner == p && dialogs.Actions(city, p, game, bank).Contains(what);
         }
 
@@ -862,7 +863,7 @@ namespace BankAlHazz.UI
         }
 
         /// <summary>The computer's helper card if it wants one now, or its ordinary choice.</summary>
-        private string Computer(Player p, string otherwise) => ai.CardToPlay(p) ?? otherwise;
+        private string Computer(Player p, string otherwise) => ai.CardToPlay(p) ?? (otherwise == MatchAction.AutoBuild ? ai.CityToAuction(p) : null) ?? otherwise;
 
         private void OpenHand() => dialogs.ShowHand(me, choiceOpen && canManage, CanPlay, game.CurrentPlayer == me ? SquareAhead : (Func<int, string>)null, Pick);
 
@@ -944,7 +945,10 @@ namespace BankAlHazz.UI
                 yield return Decide(p, c => c == main || CanManage(p, c) || CanPlay(c), () => Computer(p, computer), main, think, first ? Clock.Full : Clock.GoOn);
                 first = false;
                 yield return PlayPower(p);
-                done = !Manage(p) && !Waits();
+                Property lot;
+                bool offered = Offers(p, out lot);
+                if (lot != null) yield return RunAuction(p, lot);
+                done = !offered && !Manage(p) && !Waits();
                 yield return ShowBuilding();
             }
             while (!done);
@@ -989,7 +993,11 @@ namespace BankAlHazz.UI
         private static object[] Option(string key, string value, Color colour, string icon = null) => new object[] { key, value, colour, icon };
 
         private void OpenCity(Property p) =>
-            dialogs.ShowCity(p, me, game, bank, canManage, what => Pick(what.ToString() + board.Squares.First(q => q.Property == p).Index));
+            dialogs.ShowCity(p, me, game, bank, canManage, what =>
+            {
+                if (MatchAction.IsAuction(what)) dialogs.AskOpening(p, how => Pick(how.ToString() + SquareOf(p)));
+                else Pick(what.ToString() + SquareOf(p));
+            });
 
         // ---- the match ----------------------------------------------------------------------
 
@@ -1091,48 +1099,69 @@ namespace BankAlHazz.UI
                 room.Happy(p, "say_bought", Mood.Proud);
                 yield return Ui.Wait(.8f);
             }
-            else yield return RunAuction(city);
+            else News("skipped", p, NameOf(city));
         }
 
         // ---- auction ----------------------------------------------------------------------------
 
-        private IEnumerator RunAuction(Property city)
+        /// <summary>Carry out the decision if it was to put a city up for auction.</summary>
+        private bool Offers(Player p, out Property city)
         {
-            game.DeclineToBuy();
-            if (!auction.IsRunning) yield break;
-            int turn = game.Players.IndexOf(game.CurrentPlayer);
+            char what;
+            int square;
+            city = null;
+            if (!MatchAction.IsProperty(act.Choice, out what, out square) || !MatchAction.IsAuction(what)) return false;
+            var lot = board.GetSquare(square).Property;
+            if (lot != null && game.StartAuction(p, lot, what)) city = lot;
+            return true;
+        }
+
+        private IEnumerator RunAuction(Player seller, Property city)
+        {
+            int turn = game.Players.IndexOf(seller) + 1;
             float kept = game.TurnTimeRemaining; // bidding has a clock of its own
+            News("auction_opens", seller, NameOf(city));
+            if (seller == me) Panel("");
+            if (!Ui.Fast)
+            {
+                yield return GoTo(false);
+                room.BankerSays("bank_auction");
+                yield return Ui.Wait(1.1f);
+            }
             while (auction.IsRunning)
             {
                 var p = game.Players[turn++ % game.Players.Count];
                 if (!auction.IsBidding(p) || p == auction.CurrentBidder) continue;
                 int least = auction.CurrentBid + GameConfig.AuctionMinIncrement;
                 if (!p.CanAfford(least)) { auction.Pass(p); continue; }
-                bool mine = p == me;
-                if (!dialogs.IsAuction && !Ui.Fast) dialogs.ShowAuction(city, step => Pick(MatchAction.Bid + step), () => Pick(MatchAction.OutOfAuction));
-                dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, mine, mine ? null : Localization.Format("wait_player", p.DisplayName));
+                ShowBids(seller, city, p == me, p);
                 yield return Decide(p, c => c == MatchAction.OutOfAuction || StepOf(c) > 0, () => ComputerBid(p, city), MatchAction.OutOfAuction, .8f, Clock.Bid);
                 int step = StepOf(act.Choice);
                 int bid = Mathf.Min(auction.CurrentBid + step, p.Cash);
                 if (step == 0 || !auction.PlaceBid(p, bid)) auction.Pass(p);
-                else
-                {
-                    Sfx.Play("bid");
-                    // Everyone else is already out: the bid wins.
-                    if (game.Players.Count(auction.IsBidding) == 1) auction.Close();
-                }
-                if (!Ui.Fast && !dialogs.IsAuction) dialogs.ShowAuction(city, s => Pick(MatchAction.Bid + s), () => Pick(MatchAction.OutOfAuction));
-                dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, false, null);
+                else Sfx.Play("bid");
+                ShowBids(seller, city, false, null);
             }
             game.SetTurnClock(kept);
             yield return Ui.Wait(.9f);
             dialogs.Close();
             Sfx.Play("gavel");
-            if (city.Owner != null) room.Feel(city.Owner, Mood.Proud, 3);
-            if (city.Owner != null) News("auction_won", city.Owner, NameOf(city), -auction.CurrentBid);
-            else News("auction_none", null, NameOf(city));
+            var winner = auction.CurrentBidder;
+            if (winner == null) News("auction_none", seller, NameOf(city));
+            else
+            {
+                News("auction_won", winner, NameOf(city), -auction.CurrentBid);
+                yield return room.Pay(winner, seller, auction.CurrentBid);
+                room.Feel(winner, Mood.Proud, 3);
+            }
             Sync();
             yield return Ui.Wait(.5f);
+        }
+
+        private void ShowBids(Player seller, Property city, bool myTurn, Player waiting)
+        {
+            if (!Ui.Fast && !dialogs.IsAuction) dialogs.ShowAuction(city, seller, step => Pick(MatchAction.Bid + step), () => Pick(MatchAction.OutOfAuction));
+            dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, myTurn, myTurn || waiting == null ? null : Localization.Format("wait_player", waiting.DisplayName));
         }
 
         private static int StepOf(string c) => c == "+10" ? 10 : c == "+50" ? 50 : c == "+100" ? 100 : 0;

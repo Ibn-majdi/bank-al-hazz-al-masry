@@ -300,6 +300,9 @@ namespace BankAlHazz.Tests
 
         [Theory]
         [InlineData("h12", true)]
+        [InlineData("s12", true)]
+        [InlineData("f12", true)]
+        [InlineData("d12", true)]
         [InlineData("h-1", false)]
         [InlineData("h40", false)]
         [InlineData("z3", false)]

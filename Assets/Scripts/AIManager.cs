@@ -79,17 +79,39 @@ namespace BankAlHazz
             return true;
         }
 
-        /// <summary>Maximum the AI will bid in an auction.</summary>
+        /// <summary>
+        /// Maximum the AI will bid: more than the printed price only for something it
+        /// can use, so nobody lives from selling it cities.
+        /// </summary>
         public int MaxAuctionBid(Player ai, Property property)
         {
-            int baseValue = property.Price;
-            if (CompletesSet(ai, property)) baseValue = (int)(property.Price * 1.5f);
-            switch (Difficulty)
+            float worth = CompletesSet(ai, property) ? 1.6f : OthersOfGroup(ai, property) > 0 ? 1.2f : .9f;
+            float nerve = Difficulty == AIDifficulty.Easy ? .8f : Difficulty == AIDifficulty.Hard ? 1.2f : 1;
+            return (int)(property.Price * worth * nerve);
+        }
+
+        private int OthersOfGroup(Player ai, Property property)
+        {
+            int n = 0;
+            foreach (var p in ai.Properties) if (p != property && p.Group == property.Group) n++;
+            return n;
+        }
+
+        /// <summary>Short of money: the auction to hold now, as a choice of the match, or null.</summary>
+        public string CityToAuction(Player ai)
+        {
+            if (ai.Cash >= 200 || rng.Next(2) == 0) return null;
+            Property best = null;
+            int at = 0;
+            foreach (var sq in board.Squares)
             {
-                case AIDifficulty.Easy: return (int)(baseValue * 0.8f);
-                case AIDifficulty.Hard: return (int)(baseValue * 1.3f);
-                default: return baseValue;
+                var city = sq.Property;
+                if (city == null || !gameManager.CanAuction(ai, city) || OthersOfGroup(ai, city) > 0) continue;
+                if (best != null && city.Price <= best.Price) continue;
+                best = city;
+                at = sq.Index;
             }
+            return best == null ? null : MatchAction.OpenAtHalf.ToString() + at;
         }
 
         /// <summary>Build houses where it is most profitable, respecting even building.</summary>

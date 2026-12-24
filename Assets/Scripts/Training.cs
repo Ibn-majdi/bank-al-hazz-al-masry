@@ -45,11 +45,10 @@ namespace BankAlHazz
             Throw("tr_roll", 1, 2),                              // to Beni Suef
             Me(MatchAction.Buy, "tr_buy", "do-b"),
             End("tr_end"),
-            It(MatchAction.Card + PowerCards.Steps + 1),          // to Fayoum, which it does not want
-            It(MatchAction.Pass),
-            It(MatchAction.Bid + 10),
-            Me(MatchAction.Bid, "tr_auction", "bid-10"),
-            It(MatchAction.OutOfAuction),
+            It(MatchAction.Card + PowerCards.Steps + 1),          // to Fayoum, which it buys and offers
+            It(MatchAction.Buy),
+            It(MatchAction.OpenAtHalf + "1"),
+            Me(MatchAction.Bid, "tr_auction", "bid-10"),       // nobody else is there to bid
             It(MatchAction.End),
             City('h', 1, First, "tr_house"),
             City('h', 3, Second, "tr_even"),
@@ -62,6 +61,8 @@ namespace BankAlHazz
             Me(MatchAction.Buy, "tr_buy_more", "do-b"),
             City('m', 12, Third, "tr_mortgage"),
             City('u', 12, Third, "tr_lift"),
+            Me(MatchAction.OpenAtPrice + "12", "tr_offer", "my-cities", "city-" + Third, "do-" + MatchAction.OpenAtHalf + "-" + Third, "open-" + MatchAction.OpenAtPrice),
+            It(MatchAction.Bid + 10),
             City('x', 3, Second, "tr_sell"),
             End("tr_end_two"),
             It(MatchAction.Roll, 1, 3),                          // to jail
@@ -130,7 +131,8 @@ namespace BankAlHazz
             foreach (var group in Groups)
                 foreach (var p in board.PropertiesInGroup(group))
                 {
-                    if (p.Owner != null) continue;
+                    if (p.Owner == me) continue;
+                    if (p.Owner != null) p.Owner.Properties.Remove(p);
                     p.Owner = me;
                     me.Properties.Add(p);
                 }
