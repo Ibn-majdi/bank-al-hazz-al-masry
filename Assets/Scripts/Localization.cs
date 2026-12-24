@@ -240,6 +240,7 @@ namespace BankAlHazz
                 { "wear_top", new LocalizedString("اللبس", "Top") },
                 { "wear_bottom", new LocalizedString("البنطلون", "Trousers") },
                 { "wear_hair", new LocalizedString("الشعر", "Hair") },
+                { "wear_scarf", new LocalizedString("الحجاب", "Hijab") },
                 { "wear_cap", new LocalizedString("الكاب", "Cap") },
                 { "wear_bag", new LocalizedString("الشنطة والبلوفر", "Bag and sweater") },
                 { "wear_glasses", new LocalizedString("النضارة", "Glasses") },

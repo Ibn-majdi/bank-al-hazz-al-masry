@@ -199,11 +199,11 @@ void Shopping()
     foreach (string id in new[] { tables[seed % 4], rides[seed % 4] }) { mine.Buy(id); mine.Use(id); }
     App.Instance.ShowMenu(); World.Frame(); World.Frame(); Shot("31-menu-after");
 }
-// the character's clothes, for each of the four
+// the character's clothes, for each of them
 void Dressing()
 {
-    string[] looks = { "1512", "2321", "7403", "3630" };
-    for (int i = 0; i < 4; i++)
+    string[] looks = { "1512", "2321", "7403", "3630", "5472" };
+    for (int i = 0; i < looks.Length; i++)
     {
         App.Instance.Setup.Avatar = i; Profile.Dress(MenuScreen.Avatars[i], looks[i]); App.Instance.ShowWardrobe();
         for (int f = 0; f < 30; f++) World.Frame();
@@ -211,7 +211,7 @@ void Dressing()
         foreach (var t in World.Active(World.Roots).Where(t => t.gameObject.GetComponent<Button>() != null).ToList()) if (!t.dead && World.Active(World.Roots).Any(q => q.gameObject.name == "wardrobe") && t.parent.gameObject.name == "wardrobe" && t.gameObject.name == "ui_circle") { t.gameObject.GetComponent<Button>().onClick.go(); World.Frame(); }
         App.Instance.Setup.Avatar = i; Profile.Dress(MenuScreen.Avatars[i], looks[i]);
     }
-    App.Instance.Setup.Avatar = seed % 4; App.Instance.ShowMenu(); for (int f = 0; f < 30; f++) World.Frame(); Shot("33-menu-dressed");
+    App.Instance.Setup.Avatar = seed % looks.Length; App.Instance.ShowMenu(); for (int f = 0; f < 30; f++) World.Frame(); Shot("33-menu-dressed");
 }
 void Call(string n) => typeof(MatchScreen).GetMethod(n, BindingFlags.NonPublic | BindingFlags.Instance).Invoke(match, null);
 void Save() => File.WriteAllText($"{outDir}/shots-{args[4]}-{(args.Length > 8 ? args[8] : args[5])}-{args[6]}-{args[3]}.json", JsonSerializer.Serialize(shots));

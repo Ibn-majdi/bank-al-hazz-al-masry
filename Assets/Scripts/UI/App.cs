@@ -109,7 +109,7 @@ namespace BankAlHazz.UI
             var plan = new MatchPlan { BoardSize = Setup.BoardSize, Minutes = Setup.Minutes, Seed = MatchAction.NewSeed() };
             plan.Seats.Add(Profile.Seat("", MenuScreen.Avatars[Setup.Avatar]));
             for (int i = 1; i <= Setup.Opponents; i++)
-                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + i) % 4], Vehicle = Account.ComputerVehicle(plan.Seats) });
+                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + i) % MenuScreen.Avatars.Length], Vehicle = Account.ComputerVehicle(plan.Seats) });
             Play(new LocalLink(plan));
         }
 
@@ -120,7 +120,7 @@ namespace BankAlHazz.UI
             var mine = Profile.Seat("", MenuScreen.Avatars[Setup.Avatar]);
             mine.Cards = "";
             plan.Seats.Add(mine);
-            plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + 1) % 4], Vehicle = Account.ComputerVehicle(plan.Seats) });
+            plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = MenuScreen.Avatars[(Setup.Avatar + 1) % MenuScreen.Avatars.Length], Vehicle = Account.ComputerVehicle(plan.Seats) });
             Play(new TrainingLink(plan));
         }
 

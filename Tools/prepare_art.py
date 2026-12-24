@@ -54,7 +54,7 @@ def save(im, name):
 SOLID = """cash_drawer chance_card city_card_frame community_card game_logo hotel_token
 house_token icon_avatar icon_banknotes icon_coin icon_dice icon_gift icon_hotel icon_house
 icon_play icon_star money_set scoreboard banker_concept avatar_01_businessman
-avatar_03_alexandrian avatar_04_student""".split()
+avatar_03_alexandrian avatar_04_student avatar_05_cairene""".split()
 OPEN = """avatar_02_businesswoman icon_crown icon_energy icon_key icon_map_pin icon_settings icon_shopping
 icon_sound icon_trophy pawn_bicycle pawn_car pawn_limousine pawn_private_jet pawn_scooter
 pawn_sports_car pawn_tuktuk""".split()

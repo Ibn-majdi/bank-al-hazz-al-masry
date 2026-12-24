@@ -1,4 +1,4 @@
-"""Clothes, hair and cap of the four characters as separate grey layers, so the
+"""Clothes, hair, cap and scarf of the five characters as separate grey layers, so the
 game can colour them (Wardrobe.cs). Made from the approved sprites, no new drawing.
 Output: wear_<avatar>_<part>.png with parts top, bottom, hair; and wear_face_* for
 the portraits. A layer has the size of the sprite and lies exactly on it; glasses
@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 from make_moods import FACES
 
 ART = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/Assets/Resources/Art/"
-NAMES = ["avatar_01_businessman", "avatar_02_businesswoman", "avatar_03_alexandrian", "avatar_04_student"]
+NAMES = ["avatar_01_businessman", "avatar_02_businesswoman", "avatar_03_alexandrian", "avatar_04_student", "avatar_05_cairene"]
 
 
 def hsv(rgb):
@@ -67,6 +67,11 @@ def parts(name, rgb, alpha):
         blue = on & (h > 180) & (h < 232)
         hand = (xx > 288) & (yy < 712)
         return dict(top=clean(blue & (s > np.where((xx > 300) & (yy > 440), .34, .12)) & (yy > 262) & (yy < 640), 300, 2) & on, bottom=clean(on & (h > 22) & (h < 58) & (s < .60) & (yy > 610) & (yy < 779) & ~hand, 400, 4) & on, hair=clean(blue & (s > .3) & (yy < 245), 100, 1))
+    if name.startswith("avatar_05"):
+        navy = on & (((h > 195) & (h < 255) & (s > .3)) | (v < .12))
+        skin = ((xx < 116) & (yy < 335)) | ((xx > 366) & (yy > 500) & (yy < 662)) | ((xx > 240) & (xx < 312) & (yy < 340))
+        cream = on & (((h > 13) & (h < 62) & (s < np.where(skin, .30, .60))) | (s < .10)) & (v > .16) & (yy > 230) & (yy < 822)
+        return dict(top=clean(cream, 300, 2) & on & ~navy, bottom=clean(navy & (yy > 440) & (yy < 930), 400, 2) & on, hair=clean(navy & (yy < 300), 400, 2) & on)
     orange = on & (h > 5) & (h < 36) & (s > .36) & (yy > 288) & ~((xx > 325) & (yy > 600) & (yy < 705)) & ~((xx < 118) & (yy < 300)) & ~((xx > 195) & (xx < 272) & (yy < 316))
     teal = on & (h > 150) & (h < 195) & (s > .3)
     lower = ((yy >= 548) & (xx < 312)) | (yy >= 620) | ((yy > 508) & (xx > 152) & (xx < 212))
@@ -104,9 +109,10 @@ EYES = {
     "avatar_02_businesswoman": [(213, 138, 20, 14.5), (281, 128, 18.5, 16)],
     "avatar_03_alexandrian": [(143, 160, 19.5, 18.5), (214, 147, 23, 19.5)],
     "avatar_04_student": [(181, 193, 17, 18), (249.5, 187, 21, 18.5)],
+    "avatar_05_cairene": [(245, 108, 20, 12), (309, 126, 17, 12)],
 }
 # where the arm of the glasses reaches the ear or the hair
-EAR = {"avatar_01_businessman": (252, 134), "avatar_02_businesswoman": (307, 126), "avatar_03_alexandrian": (272, 152), "avatar_04_student": (296, 190)}
+EAR = {"avatar_01_businessman": (252, 134), "avatar_02_businesswoman": (307, 126), "avatar_03_alexandrian": (272, 152), "avatar_04_student": (296, 190), "avatar_05_cairene": (335, 133)}
 UP = 6
 
 
@@ -227,7 +233,7 @@ if __name__ == "__main__":
     with Pool(4) as pool: made = pool.map(make, NAMES)
     if len(sys.argv) > 1:
         looks = [None, dict(top="E2453C", bottom="2F4A8A", hair="8A4B2A"), dict(top="2FA36B", bottom="F2EDE2", hair="E9B949"), dict(top="F4F1EA", bottom="3A3F4B", hair="C23B3B"), dict(top="33363F", bottom="B98A5A", hair="7B4FC9")]
-        sheet = Image.new("RGB", (4 * 5 * 210, 540), "#cfd8e8")
+        sheet = Image.new("RGB", (5 * 5 * 210, 540), "#cfd8e8")
         for i, (name, im, lays) in enumerate(made):
             for j, look in enumerate(looks):
                 w = im.copy()
@@ -237,4 +243,4 @@ if __name__ == "__main__":
                 w.thumbnail((205, 535), Image.LANCZOS)
                 sheet.paste(w, ((i * 5 + j) * 210, 0), w)
         sheet.crop((0, 0, 2100, 540)).save(sys.argv[1] + "/wear_a.png")
-        sheet.crop((2100, 0, 4200, 540)).save(sys.argv[1] + "/wear_b.png")
+        sheet.crop((2100, 0, 5250, 540)).save(sys.argv[1] + "/wear_b.png")

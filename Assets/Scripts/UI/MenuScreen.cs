@@ -5,7 +5,7 @@ namespace BankAlHazz.UI
 {
     public class MenuScreen : MonoBehaviour
     {
-        public static readonly string[] Avatars = { "avatar_03_alexandrian", "avatar_04_student", "avatar_01_businessman", "avatar_02_businesswoman" };
+        public static readonly string[] Avatars = { "avatar_03_alexandrian", "avatar_04_student", "avatar_01_businessman", "avatar_02_businesswoman", "avatar_05_cairene" };
         private MatchSetup setup;
         private RectTransform panel;
         private float width;
@@ -82,18 +82,18 @@ namespace BankAlHazz.UI
             if (panel != null && Mathf.Abs(((RectTransform)transform).rect.width - width) > 1) Build();
         }
 
-        /// <summary>The four characters, alive. The chosen one stands taller and waves.</summary>
+        /// <summary>The characters, alive. The chosen one stands taller and waves.</summary>
         public static void Characters(Transform parent, float bottom, int current, Action<int> choose)
         {
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < Avatars.Length; i++)
             {
                 int index = i;
                 bool on = current == i;
-                float x = (369 - i * 246) * Ui.Dir;
-                Ui.Img(parent, "ui_card", x, bottom, 232, 268, on ? UITheme.Gold500 : UITheme.Line);
-                Ui.Clickable(Ui.Img(parent, "ui_card", x, bottom, 218, 254, on ? UITheme.Gold200 : UITheme.Primary50), () => choose(index), false);
+                float x = (392 - i * 196) * Ui.Dir;
+                Ui.Img(parent, "ui_card", x, bottom, 188, 268, on ? UITheme.Gold500 : UITheme.Line);
+                Ui.Clickable(Ui.Img(parent, "ui_card", x, bottom, 174, 254, on ? UITheme.Gold200 : UITheme.Primary50), () => choose(index), false);
                 var holder = Ui.Node(parent, "character", x, bottom - 127, 0, 0);
-                var figure = LiveFigure.Bust(holder, Avatars[i], 0, 0, on ? 330 : 262, 560, Profile.Outfit(Avatars[i]));
+                var figure = LiveFigure.Bust(holder, Avatars[i], 0, 0, on ? 318 : 250, 560, Profile.Outfit(Avatars[i]));
                 if (on) figure.Cheer();
             }
         }

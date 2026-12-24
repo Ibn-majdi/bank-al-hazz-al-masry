@@ -29,7 +29,7 @@ namespace BankAlHazz.UI
         /// <summary>The chosen character's place in MenuScreen.Avatars.</summary>
         public static int Avatar
         {
-            get { return Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, 0), 0, 3); }
+            get { return Mathf.Clamp(PlayerPrefs.GetInt(AvatarKey, 0), 0, MenuScreen.Avatars.Length - 1); }
             set { PlayerPrefs.SetInt(AvatarKey, value); PlayerPrefs.Save(); }
         }
 

@@ -43,17 +43,17 @@ namespace BankAlHazz.UI
             panel = Ui.Group(transform, "wardrobe", -side, size.height / 2 - 540, 1, .5f, 0);
             Ui.Card(panel, 0, 540, 920, 1020);
             Ui.Txt(panel, Localization.Get("wardrobe"), 0, 990, 860, 80, UITheme.H2, UITheme.Primary700, TextAnchor.MiddleCenter, true);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < MenuScreen.Avatars.Length; i++)
             {
                 int index = i;
                 bool on = App.Instance.Setup.Avatar == i;
-                float x = (306 - i * 204) * d;
+                float x = (344 - i * 172) * d;
                 Ui.Clickable(Ui.Img(panel, "ui_circle", x, 868, 148, 148, on ? UITheme.Gold500 : UITheme.Line), () => { App.Instance.Setup.Avatar = Profile.Avatar = index; Build(); }, false);
                 LiveFace.Make(panel, MenuScreen.Avatars[i], x, 868, 130, Profile.Outfit(MenuScreen.Avatars[i]));
             }
             Row("wear_top", Wardrobe.Top, 742);
             Row("wear_bottom", Wardrobe.Bottom, 592);
-            Row(App.Instance.Setup.Avatar == 0 ? "wear_cap" : App.Instance.Setup.Avatar == 1 ? "wear_bag" : "wear_hair", Wardrobe.Hair, 442);
+            Row(App.Instance.Setup.Avatar == 0 ? "wear_cap" : App.Instance.Setup.Avatar == 1 ? "wear_bag" : App.Instance.Setup.Avatar == 4 ? "wear_scarf" : "wear_hair", Wardrobe.Hair, 442);
             GlassesRow(292);
             Ui.Btn(panel, Localization.Get("done"), 215 * d, 92, 400, 104, UITheme.Success, () => App.Instance.ShowMenu());
             Ui.Btn(panel, Localization.Get("surprise"), -215 * d, 92, 400, 104, UITheme.Gold500, () =>

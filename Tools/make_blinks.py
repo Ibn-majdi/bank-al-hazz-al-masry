@@ -16,9 +16,19 @@ EYES = {
     "avatar_02_businesswoman": [(213, 138, 20, 14.5), (281, 128, 18.5, 16)],
     "avatar_03_alexandrian": [(143, 160, 19.5, 18.5), (214, 147, 23, 19.5)],
     "avatar_04_student": [(181, 193, 17, 18), (249.5, 187, 21, 18.5)],
+    "avatar_05_cairene": [(240, 115.5, 20, 9.5), (306, 115, 16.5, 9)],
     "board_scene_concept": [(416.5, 221, 20, 14.5), (483, 214, 13.5, 14)],
 }
+# a head drawn leaning: degrees and centre that bring its eyes level. The numbers of
+# that face, here and in make_moods.py, are measured on the levelled picture.
+LEAN = {"avatar_05_cairene": (15.7, (270, 130))}
 UP = 4  # draw the lash line at 4x, then shrink
+
+
+def level(im, name, back=False):
+    if name not in LEAN: return im
+    angle, centre = LEAN[name]
+    return im.convert("RGBa").rotate(-angle if back else angle, Image.BICUBIC, center=centre).convert("RGBA")
 
 
 def lids(im, eyes):
@@ -62,9 +72,10 @@ def box_of(eyes, pad=10):
             int(max(e[0] + e[2] for e in eyes)) + pad, int(max(e[1] + e[3] for e in eyes)) + pad)
 
 
-for name, eyes in EYES.items():
+for name, eyes in EYES.items() if __name__ == "__main__" else ():
     im = Image.open(ART + name + ".png").convert("RGBA")
-    lid, box = lids(im, eyes), box_of(eyes)
+    lid, box = level(lids(level(im, name), eyes), name, True), box_of(eyes)
+    if name in LEAN: box = lid.getchannel("A").getbbox()
     lid.crop(box).save(ART + "blink_" + name + ".png", optimize=True)
     print(name, im.size, "box", box)
     if name.startswith("avatar"):  # the round portraits use the crop of prepare_art.face()

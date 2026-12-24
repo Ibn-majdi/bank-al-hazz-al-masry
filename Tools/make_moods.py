@@ -1,4 +1,4 @@
-"""Facial expressions for the four characters, made from the approved sprites.
+"""Facial expressions for the five characters, made from the approved sprites.
 Brows, eyelids and mouth are lifted off the face, the skin under them is filled
 in, and they are put back in another pose. Output: mood_<avatar>_<mood>.png, a
 patch of the head box printed here (Assets/Scripts/UI/LiveFigure.cs has the
@@ -12,6 +12,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy import ndimage as ndi
+from make_blinks import LEAN, level
 
 ART = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/Assets/Resources/Art/"
 UP = 4
@@ -26,6 +27,8 @@ FACES = {
                                   brows=[(112, 104, 154, 145), (171, 95, 241, 122)], mouth=((143, 216), (232, 194), 3, 37), lip=(200, 104, 78)),
     "avatar_04_student": dict(box=(146, 138, 300, 280), eyes=[(181, 193, 17, 18), (249.5, 187, 21, 18.5)],
                               brows=[(159, 150, 192, 172), (214, 145, 268, 164)], mouth=((184, 239), (250, 234), 5, 36), lip=(190, 70, 48)),
+    "avatar_05_cairene": dict(box=(196, 58, 346, 200), eyes=[(240, 115.5, 20, 9.5), (306, 115, 16.5, 9)],
+                              brows=[(209, 78, 269, 98), (288, 79, 328, 96)], mouth=((249, 168.5), (306, 167.5), 8, 19), lip=(226, 96, 94), full=1.35),
 }
 
 
@@ -72,7 +75,8 @@ class Face:
     def __init__(self, name):
         self.name, self.f = name, FACES[name]
         self.im = Image.open(ART + name + ".png").convert("RGBA")
-        self.rgb = np.array(self.im.convert("RGB")).astype(float)
+        self.level = level(self.im, name)
+        self.rgb = np.array(self.level.convert("RGB")).astype(float)
         self.h, self.w = self.rgb.shape[:2]
         self.yy, self.xx = np.mgrid[0:self.h, 0:self.w]
         self.dark = self.rgb.sum(2) < 300
@@ -80,7 +84,8 @@ class Face:
         self.brows, holes = [], np.zeros((self.h, self.w), bool)
         for x0, y0, x1, y1 in self.f["brows"]:
             inside = (self.xx >= x0) & (self.xx < x1) & (self.yy >= y0) & (self.yy < y1)
-            m = (self.rgb.sum(2) < 235) & inside
+            m = (self.rgb.sum(2) < (330 if name in LEAN else 235)) & inside
+            if name in LEAN: m &= self.rgb[..., 0] > self.rgb[..., 2] + 12  # brown, not the scarf beside it
             labels, n = ndi.label(m)
             m = labels == 1 + np.argmax(ndi.sum(m, labels, range(1, n + 1)))
             m = ndi.binary_opening(ndi.binary_fill_holes(m), iterations=1)
@@ -168,10 +173,15 @@ class Face:
         if mood == "sad": self.tear(big)
         face.alpha_composite(big.resize((self.w, self.h), Image.LANCZOS))
         # never outside the head
-        keep = np.array(self.im.getchannel("A")).astype(float) / 255
+        keep = np.array(self.level.getchannel("A")).astype(float) / 255
+        if self.name in LEAN:  # the scarf lies over the ends of the brows
+            scarf = (self.rgb[..., 2] > self.rgb[..., 0] + 2) & (self.rgb.sum(2) < 420) | (self.rgb.sum(2) < 120)
+            labels, n = ndi.label(scarf)
+            scarf = labels == 1 + np.argmax(ndi.sum(scarf, labels, range(1, n + 1)))
+            keep = keep * np.clip(1 - ndi.gaussian_filter(ndi.binary_dilation(scarf, iterations=2).astype(float), .7), 0, 1)
         arr = np.array(face)
         arr[..., 3] = (arr[..., 3] * keep).astype(np.uint8)
-        return Image.fromarray(arr, "RGBA")
+        return level(Image.fromarray(arr, "RGBA"), self.name, True)
 
     def lips(self, big, mood):
         """Closed lips along a curve, with a soft light on the lower one."""
@@ -180,7 +190,7 @@ class Face:
         along = np.array([bx - ax, by - ay], float)
         wide = np.hypot(*along)
         along /= wide
-        thick = min(wide / 66, 1.0)
+        thick = min(wide / 66, 1.0) * self.f.get("full", 1)
         side = np.array([-along[1], along[0]])
         half = wide * {"sad": .33, "proud": .34, "angry": .32}[mood]
         lip = np.array(self.f["lip"], float)
@@ -238,7 +248,7 @@ def make(name):
 
 
 if __name__ == "__main__":
-    sheet = Image.new("RGB", (6 * 330, 4 * 350), "#cfd8e8")
+    sheet = Image.new("RGB", (6 * 330, len(FACES) * 350), "#cfd8e8")
     with Pool(4) as pool: made = pool.map(make, FACES)
     for row, (name, face, patches) in enumerate(made):
         x0, y0, x1, y1 = box = face.f["box"]
