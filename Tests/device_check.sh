@@ -14,13 +14,23 @@ adb install -r "$APK" || exit 1
 adb shell cmd overlay enable com.android.internal.display.cutout.emulation.tall || adb shell cmd overlay list | grep -i cutout
 adb logcat -c
 if [ "${STARTS:-0}" -gt 0 ]; then
-  bad=0
+  bad=0; covered=0
+  # Android's clock and battery over the game: they take the taps along the top edge.
+  bar() {
+    adb shell dumpsys window | tr -d '\r' > shots/window.txt
+    adb exec-out screencap -p > shots/$1.png
+    if grep -E "InsetsSource .*type=statusBars" shots/window.txt | grep -q "visible=true"; then echo "$1 BAR SHOWS"; covered=$((covered+1)); else echo "$1 no bar"; fi
+    [ "$1" = 1-open ] && grep -iE "statusBars|requestedVisibleTypes|mCurrentFocus" shots/window.txt | cut -c1-220 | sort | uniq -c | head -30
+  }
   for n in $(seq "$STARTS"); do
     adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 28
     if adb shell pidof $APP >/dev/null; then echo "start $n ok"; else echo "start $n CLOSED"; bad=$((bad+1)); fi
+    bar $n-open
+    adb shell cmd statusbar expand-notifications; sleep 2; adb shell cmd statusbar collapse; sleep 6; bar $n-after-notifications
+    adb shell input keyevent 3; sleep 2; adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 7; bar $n-returned
     adb shell am force-stop $APP; sleep 1
   done
-  echo "RESULT: $bad of $STARTS starts closed"
+  echo "RESULT: $bad of $STARTS starts closed; the bar shows $covered times of $((STARTS*3))"
   adb logcat -b crash -d | cut -c1-260 | grep -E "Fatal signal|name:|#0[0-9] pc|Abort" | head -80
   exit 0
 fi
