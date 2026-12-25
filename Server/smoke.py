@@ -24,6 +24,10 @@ def ask(method, url, headers, body=None):
         sys.exit(f'refused: {method} {url.split("?")[0]} {e.code} {e.read()[:600].decode(errors="replace")}')
 
 
+class Reply(dict):
+    def __getitem__(self, name): return self.get(name.lower())
+
+
 class Player:
     def __init__(self):
         who = ask('POST', 'https://player-auth.services.api.unity.com/v1/authentication/anonymous', {'ProjectId': PROJECT}, {})
@@ -37,7 +41,10 @@ class Player:
         start = time.time()
         reply = ask('POST', SERVER + function, self.auth, {'params': params})['output']
         times.append(time.time() - start)
-        return reply
+        if len(times) == 2: print('a reply looks like', json.dumps(reply)[:400], flush=True)
+        if not isinstance(reply, dict): return reply
+        # Unity decides about capitals and may leave out what is empty
+        return Reply({k.lower(): v for k, v in reply.items()})
 
 
 def check(ok, what):
