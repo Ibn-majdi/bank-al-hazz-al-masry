@@ -73,12 +73,12 @@ GameCI ما بياخدش ولا بيخزّن الإيميل ولا الباسو�
 > **لو Unity طلبت بيانات دفع أو كارت في أي خطوة: وقف وما تكتبش حاجة، وقول لكلود.** الاتفاق إن التجربة من غير تكلفة. توثيق Unity بيقول إن بعض الخدمات بتطلب بيانات دفع قبل ما تفتح وبعضها لأ ([المصدر](https://docs.unity.com/en-us/services/pricing-and-billing))، ومش مكتوب صراحة Cloud Code من أنهي نوع.
 
 1. افتح <https://cloud.unity.com> وسجّل دخول.
-2. من قائمة الحساب اختار **Manage organization**، وبعدها من قائمة **Administration** اختار **Service Accounts**.
-3. اضغط **Create service account**. الاسم: `github`.
-4. في جزء **Project roles** اضغط **Add project role**، اختار مشروع اللعبة، وعلّم على دورين بس:
+2. من قائمة الحساب (صورتك أو أول حرف من اسمك) اختار **Manage organization**. بعدها من القائمة الجانبية **Administration** اختار **Service Accounts**. من الموبايل: شغّل «موقع سطح المكتب» في المتصفح لو القائمة الجانبية مش ظاهرة. الصفحة دي محتاجة تكون **Owner** أو **Manager** في الـ organization.
+3. اضغط **New**، الاسم: `github`، وبعدها **Create**.
+4. في جزء **Keys** اضغط **Add key**. هيظهر **Key ID** و**Secret key** مرة واحدة بس: احفظهم في الخطوة 6 قبل ما تضغط **Done**.
+5. اضغط **Manage project roles**، اختار مشروع اللعبة، وعلّم على دورين بس:
    - `Cloud Code Editor`
    - `Unity Environments Admin`
-5. في جزء **Keys** اضغط **Create key**. هيظهر **Key ID** و**Secret key**. سيب الصفحة مفتوحة لحد ما تخلص الخطوة الجاية.
 6. في الريبو على GitHub: **Settings** ← **Secrets and variables** ← **Actions** ← **New repository secret**، واعمل اتنين:
 
    | الاسم | القيمة |
@@ -88,7 +88,7 @@ GameCI ما بياخدش ولا بيخزّن الإيميل ولا الباسو�
 
 **المفتاحين ما يتبعتوش في أي شات. مكانهم الـ Secrets بس.** بعد كده كلود يشغّل **Deploy game server** من Actions، ويجرّب عليه ماتش بلاعبين.
 
-أسماء القوائم من [توثيق Unity](https://services.docs.unity.com/docs/service-account-auth/)، والأدوار من [جدول أدوار UGS CLI](https://services.docs.unity.com/guides/ugs-cli/latest/general/troubleshooting/project-roles/).
+أسماء القوائم من [توثيق Unity](https://docs.unity.com/en-us/cloud/accounts/create-service-account)، والأدوار من [جدول أدوار UGS CLI](https://services.docs.unity.com/guides/ugs-cli/latest/general/troubleshooting/project-roles/).
 
 ---
 
