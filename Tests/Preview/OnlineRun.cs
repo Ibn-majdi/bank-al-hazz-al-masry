@@ -41,6 +41,15 @@ static class OnlineRun
         }
     }
 
+    /// <summary>The server's referee must accept every decision that was made on the screens, and come to the same end.</summary>
+    public static void Judge(MatchPlan plan, IEnumerable<MatchAction> decisions, GameManager screen)
+    {
+        var referee = new Referee(plan); int at = 0;
+        foreach (var a in decisions) { if (!referee.Take(a)) throw new Exception($"The referee refused decision {at}: {a.Choice}"); at++; }
+        if (referee.Now != null && !screen.MatchRunning || referee.Game.Fingerprint() != screen.Fingerprint()) throw new Exception($"The referee is somewhere else after {at} decisions");
+        Console.WriteLine($"ok referee: {at} decisions");
+    }
+
     public static void Go(string story, System.Random rng, Action<string> shot)
     {
         var cloud = new LoopbackCloud(rng.Next()) { FailureRate = story == "badnet" ? .25f : 0 };
@@ -140,6 +149,8 @@ static class OnlineRun
         var ends = here.Select(p => p.Game.Fingerprint() + "/" + p.Game.Winner.SeatIndex + "/" + string.Join(",", p.Game.Players.Select(q => q.NetWorth()))).Distinct().ToList();
         if (ends.Count != 1) throw new Exception("The phones disagree: " + string.Join(" | ", ends));
         foreach (var p in phones) p.Root?.gameObject.SetActive(p == here.Last()); shot("26-online-winner");
+        var kept = cloud.Room(phones[0].Room.Code).Data;
+        Judge(here[0].Room.Plan, string.Concat(Enumerable.Range(0, RoomSession.MaxPages).Select(i => kept.TryGetValue("l" + i, out string page) ? page : "")).Split(';').Where(x => x != "").Select(MatchAction.Decode), here.Last().Game);
         Console.WriteLine($"ok online {story} {dropped}: {count} phones, phrase in {string.Join("+", saidWhere)}, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
     }
 }

@@ -7,6 +7,9 @@ namespace BankAlHazz
     /// </summary>
     public static class Wardrobe
     {
+        /// <summary>The characters. A new one goes last: a phone remembers its choice by place.</summary>
+        public static readonly string[] Characters = { "avatar_03_alexandrian", "avatar_04_student", "avatar_01_businessman", "avatar_02_businesswoman", "avatar_05_cairene" };
+
         public const string Plain = "0000";
         public const int Top = 0, Bottom = 1, Hair = 2, Glasses = 3, Colours = 8, GlassesKinds = 3;
         public static readonly string[] Parts = { "top", "bottom", "hair" };

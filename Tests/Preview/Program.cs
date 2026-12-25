@@ -89,6 +89,7 @@ for (; frame < 400000; frame++)
 if (frame >= 400000) throw new Exception("The match never ended");
 World.Frame();
 Save();
+OnlineRun.Judge(match.Link.Plan, (List<MatchAction>)typeof(LocalLink).GetField("log", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(match.Link), game);
 Console.WriteLine($"ok seed {seed} {string.Join(' ', args.Skip(3))}: {frame / 30} s of play, {clicks} presses, winner {game.Winner?.DisplayName}, {shots.Count} pictures");
 
 // building leaves the camera on the board; the throw after it must not meet the clock

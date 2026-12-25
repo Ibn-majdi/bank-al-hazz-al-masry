@@ -113,19 +113,6 @@ namespace BankAlHazz.UI
             Ui.Btn(body, Localization.Get("pass"), SideX, -90, 470, 124, UITheme.Surface, () => answer(false), null, .5f, .5f, UITheme.Primary700);
         }
 
-        /// <summary>What the owner may do with a property now, in the letters of MatchAction.</summary>
-        public string Actions(Property p, Player owner, GameManager game, Bank bank)
-        {
-            string can = "", reason;
-            if (bank.CanBuildHotel(owner, p, game.HousesForHotel, out reason)) can += "t";
-            else if (bank.CanBuildHouse(owner, p, out reason)) can += "h";
-            if (p.Houses > 0 || p.HasHotel) can += "x";
-            if (!p.IsMortgaged && (!p.IsStreet || game.GroupHasNoBuildings(p.Group))) can += "m";
-            if (game.CanAuction(owner, p)) can += MatchAction.OpenAtHalf;
-            if (p.IsMortgaged && owner.CanAfford(p.UnmortgageCost)) can += "u";
-            return can;
-        }
-
         public void ShowCity(Property p, Player viewer, GameManager game, Bank bank, bool canManage, Action<char> act)
         {
             var body = Open(Close);
@@ -133,7 +120,7 @@ namespace BankAlHazz.UI
             string owner = p.Owner == null ? Localization.Get("no_owner") : p.Owner.DisplayName;
             Ui.Txt(body, Localization.Get("owner") + ": " + owner + (p.IsMortgaged ? " - " + Localization.Get("mortgaged") : ""), SideX, 330, 470, 130, UITheme.H3, Color.white, TextAnchor.MiddleCenter, true);
             float y = 170;
-            string actions = canManage && p.Owner == viewer ? Actions(p, viewer, game, bank) : "";
+            string actions = canManage && p.Owner == viewer ? game.ActionsOn(p, viewer) : "";
             for (int i = 0; i < actions.Length; i++)
             {
                 char what = actions[i];

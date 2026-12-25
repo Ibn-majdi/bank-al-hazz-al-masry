@@ -18,8 +18,8 @@ namespace UnityEngine
         public static float Max(float a, float b) => Math.Max(a, b);
         public static int Clamp(int value, int min, int max) =>
             value < min ? min : (value > max ? max : value);
-        public static int RoundToInt(float f) =>
-            (int)Math.Round(f, MidpointRounding.AwayFromZero);
+        // Unity rounds halves to the even number, and the server must agree with the phones.
+        public static int RoundToInt(float f) => (int)Math.Round(f);
     }
 
     public static class Random

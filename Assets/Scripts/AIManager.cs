@@ -90,6 +90,14 @@ namespace BankAlHazz
             return (int)(property.Price * worth * nerve);
         }
 
+        /// <summary>The next bid, as a choice of the match.</summary>
+        public string BidStep(Player ai, Property city, int bid)
+        {
+            int limit = Mathf.Min(MaxAuctionBid(ai, city), ai.Cash - 100);
+            if (bid < city.Price / 2 && bid + 50 <= limit) return "+50";
+            return bid + 10 <= limit ? "+10" : MatchAction.OutOfAuction;
+        }
+
         private int OthersOfGroup(Player ai, Property property)
         {
             int n = 0;

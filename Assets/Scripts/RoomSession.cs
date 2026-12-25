@@ -20,6 +20,7 @@ namespace BankAlHazz
         public Dictionary<string, string> Data = new Dictionary<string, string>();
         public List<LobbyMember> Members = new List<LobbyMember>();
         public string this[string key] { get { string v; return Data.TryGetValue(key, out v) ? v : ""; } }
+        public int Number(string key, int otherwise) { int v; return int.TryParse(this[key], out v) ? v : otherwise; }
         public LobbyMember Member(string id) => Members.Find(m => m.Id == id);
     }
 
@@ -57,7 +58,7 @@ namespace BankAlHazz
     public class RoomSession : IMatchLink
     {
         public const string Protocol = "5";
-        private const int PageLength = 1800, MaxPages = 13;
+        public const int PageLength = 1800, MaxPages = 13; // the list of decisions in the room's data: l0, l1, ...
         private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
         private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry
 
@@ -128,14 +129,14 @@ namespace BankAlHazz
         public bool IsHostId(string id) => lobby.HostId == id;
         public int BoardSize => Number("size", 40);
         public int Minutes => Number("minutes", 60);
-        public int Computers => Math.Max(0, Math.Min(Number("ai", 0), GameConfig.MaxPlayingSeats - lobby.Members.Count));
+        public int Computers => ComputersIn(lobby);
         public bool CanStart => IsHost && lobby.Members.Count + Computers >= GameConfig.MinPlayingSeats;
         /// <summary>The room no longer exists, or this phone is no longer in it.</summary>
         public bool Closed { get; private set; }
         /// <summary>A match has been started that this phone has not opened yet.</summary>
         public bool MatchWaiting => match == 0 && Number("m", 0) > finished && MatchPlan.Decode(lobby["plan"]) is MatchPlan p && p.SeatOf(MyId) >= 0;
 
-        private int Number(string key, int otherwise) { int v; return int.TryParse(lobby[key], out v) ? v : otherwise; }
+        private int Number(string key, int otherwise) => lobby.Number(key, otherwise);
 
         public void Set(string key, int value) { if (IsHost) Write(key, value.ToString()); }
 
@@ -151,15 +152,24 @@ namespace BankAlHazz
         public void StartMatch(string[] avatars)
         {
             if (!CanStart) return;
-            var plan = new MatchPlan { BoardSize = BoardSize, Minutes = Minutes, Seed = MatchAction.NewSeed() };
-            foreach (var m in lobby.Members)
-                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]), Theme = Account.Theme(m["theme"]), Outfit = Wardrobe.Clean(m["look"]) });
-            for (int i = Computers; i > 0; i--)
-                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0], Vehicle = Account.ComputerVehicle(plan.Seats) });
+            var plan = PlanFor(lobby, avatars);
             for (int i = 0; i < MaxPages; i++) if (lobby["l" + i] != "") Write("l" + i, "");
             Write("plan", plan.Encode());
             Write("m", (Number("m", 0) + 1).ToString());
         }
+
+        /// <summary>The next match of a room as its settings are now.</summary>
+        public static MatchPlan PlanFor(LobbyState lobby, string[] avatars)
+        {
+            var plan = new MatchPlan { BoardSize = lobby.Number("size", 40), Minutes = lobby.Number("minutes", 60), Seed = MatchAction.NewSeed() };
+            foreach (var m in lobby.Members)
+                plan.Seats.Add(new SeatPlan { Id = m.Id, Name = m["name"], Avatar = Array.IndexOf(avatars, m["avatar"]) >= 0 ? m["avatar"] : avatars[0], Vehicle = Account.Vehicle(m["ride"]), Cards = PowerCards.Clean(m["cards"]), Theme = Account.Theme(m["theme"]), Outfit = Wardrobe.Clean(m["look"]) });
+            for (int i = ComputersIn(lobby); i > 0; i--)
+                plan.Seats.Add(new SeatPlan { IsAI = true, Avatar = Array.Find(avatars, a => !plan.Seats.Exists(s => s.Avatar == a)) ?? avatars[0], Vehicle = Account.ComputerVehicle(plan.Seats) });
+            return plan;
+        }
+
+        private static int ComputersIn(LobbyState lobby) => Math.Max(0, Math.Min(lobby.Number("ai", 0), GameConfig.MaxPlayingSeats - lobby.Members.Count));
 
         public void OpenMatch()
         {

@@ -27,6 +27,7 @@
     <!-- The real game code under test. -->
     <Compile Remove="Preview/**;UnityCompile/**" />
     <Compile Include="../Assets/Scripts/*.cs" LinkBase="GameCode" />
+    <Compile Include="../Server/Referee.cs;../Server/Table.cs" LinkBase="Server" />
   </ItemGroup>
 
   <ItemGroup>

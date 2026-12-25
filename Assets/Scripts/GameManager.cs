@@ -233,6 +233,19 @@ namespace BankAlHazz
             if (!ExternalTurnControl) TurnTimeRemaining = TurnTimerSeconds;
         }
 
+        /// <summary>What an owner can do with a property now, a letter for each choice.</summary>
+        public string ActionsOn(Property p, Player owner)
+        {
+            string can = "", reason;
+            if (bank.CanBuildHotel(owner, p, HousesForHotel, out reason)) can += "t";
+            else if (bank.CanBuildHouse(owner, p, out reason)) can += "h";
+            if (p.Houses > 0 || p.HasHotel) can += "x";
+            if (!p.IsMortgaged && (!p.IsStreet || GroupHasNoBuildings(p.Group))) can += "m";
+            if (CanAuction(owner, p)) can += MatchAction.OpenAtHalf;
+            if (p.IsMortgaged && owner.CanAfford(p.UnmortgageCost)) can += "u";
+            return can;
+        }
+
         // ---- Helper cards ------------------------------------------------
 
         /// <summary>May the current player play this card now? Steps are only for the card that moves.</summary>

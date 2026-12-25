@@ -784,7 +784,7 @@ namespace BankAlHazz.UI
             if (!MatchAction.IsProperty(c, out what, out square) || square >= board.Size) return false;
             var city = board.GetSquare(square).Property;
             if (city != null && MatchAction.IsAuction(what)) return game.CanAuction(p, city);
-            return city != null && city.Owner == p && dialogs.Actions(city, p, game, bank).Contains(what);
+            return city != null && city.Owner == p && game.ActionsOn(city, p).Contains(what);
         }
 
         /// <summary>Carry out the decision if it was about a property.</summary>
@@ -1135,8 +1135,8 @@ namespace BankAlHazz.UI
                 int least = auction.CurrentBid + GameConfig.AuctionMinIncrement;
                 if (!p.CanAfford(least)) { auction.Pass(p); continue; }
                 ShowBids(seller, city, p == me, p);
-                yield return Decide(p, c => c == MatchAction.OutOfAuction || StepOf(c) > 0, () => ComputerBid(p, city), MatchAction.OutOfAuction, .8f, Clock.Bid);
-                int step = StepOf(act.Choice);
+                yield return Decide(p, c => c == MatchAction.OutOfAuction || MatchAction.BidStep(c) > 0, () => ai.BidStep(p, city, auction.CurrentBid), MatchAction.OutOfAuction, .8f, Clock.Bid);
+                int step = MatchAction.BidStep(act.Choice);
                 int bid = Mathf.Min(auction.CurrentBid + step, p.Cash);
                 if (step == 0 || !auction.PlaceBid(p, bid)) auction.Pass(p);
                 else Sfx.Play("bid");
@@ -1162,15 +1162,6 @@ namespace BankAlHazz.UI
         {
             if (!Ui.Fast && !dialogs.IsAuction) dialogs.ShowAuction(city, seller, step => Pick(MatchAction.Bid + step), () => Pick(MatchAction.OutOfAuction));
             dialogs.SetBid(auction.CurrentBid, auction.CurrentBidder, myTurn, myTurn || waiting == null ? null : Localization.Format("wait_player", waiting.DisplayName));
-        }
-
-        private static int StepOf(string c) => c == "+10" ? 10 : c == "+50" ? 50 : c == "+100" ? 100 : 0;
-
-        private string ComputerBid(Player p, Property city)
-        {
-            int limit = Mathf.Min(ai.MaxAuctionBid(p, city), p.Cash - 100);
-            if (auction.CurrentBid < city.Price / 2 && auction.CurrentBid + 50 <= limit) return "+50";
-            return auction.CurrentBid + 10 <= limit ? "+10" : MatchAction.OutOfAuction;
         }
 
         // ---- replaying what the rules did ----------------------------------------------------------

@@ -1,0 +1,49 @@
+name: Deploy game server
+
+# Sends Server/ to Unity Cloud Code and plays a few turns on it with two players.
+# Manual only. Needs two secrets from a Unity service account (SETUP.md, part 4):
+# UGS_CLI_SERVICE_KEY_ID and UGS_CLI_SERVICE_SECRET_KEY.
+on:
+  workflow_dispatch:
+
+concurrency: deploy-server
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy game server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Rules first
+        run: dotnet test Tests/BankAlHazz.Tests.csproj
+
+      - name: Build the module
+        run: |
+          dotnet publish Server/BankTable.csproj -c Release -r linux-x64 --self-contained false -o "$RUNNER_TEMP/module"
+          cd "$RUNNER_TEMP/module" && zip -q "$RUNNER_TEMP/BankTable.ccm" * && ls -l "$RUNNER_TEMP/BankTable.ccm"
+
+      - name: Send it to Unity
+        env:
+          RAW_ID: ${{ secrets.UGS_CLI_SERVICE_KEY_ID }}
+          RAW_SECRET: ${{ secrets.UGS_CLI_SERVICE_SECRET_KEY }}
+        run: |
+          # a pasted line break would make Unity refuse the key
+          export UGS_CLI_SERVICE_KEY_ID=$(printf '%s' "$RAW_ID" | tr -d '[:space:]')
+          export UGS_CLI_SERVICE_SECRET_KEY=$(printf '%s' "$RAW_SECRET" | tr -d '[:space:]')
+          echo "::add-mask::$UGS_CLI_SERVICE_KEY_ID"
+          echo "::add-mask::$UGS_CLI_SERVICE_SECRET_KEY"
+          [ -n "$UGS_CLI_SERVICE_KEY_ID" ] && [ -n "$UGS_CLI_SERVICE_SECRET_KEY" ] || { echo "::error::The two service account secrets are not saved yet (SETUP.md, part 4)"; exit 1; }
+          export UGS_CLI_PROJECT_ID=$(sed -n 's/.*ProjectId = "\([^"]*\)".*/\1/p' Assets/Scripts/UI/UnityLobby.cs)
+          export UGS_CLI_ENVIRONMENT_NAME=production
+          npm install --global ugs@2.1.0
+          ugs deploy "$RUNNER_TEMP/BankTable.ccm" --json
+
+      - name: Play on it
+        run: python3 Server/smoke.py

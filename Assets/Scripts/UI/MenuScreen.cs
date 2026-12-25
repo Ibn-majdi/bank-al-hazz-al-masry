@@ -5,7 +5,7 @@ namespace BankAlHazz.UI
 {
     public class MenuScreen : MonoBehaviour
     {
-        public static readonly string[] Avatars = { "avatar_03_alexandrian", "avatar_04_student", "avatar_01_businessman", "avatar_02_businesswoman", "avatar_05_cairene" };
+        public static string[] Avatars => Wardrobe.Characters;
         private MatchSetup setup;
         private RectTransform panel;
         private float width;

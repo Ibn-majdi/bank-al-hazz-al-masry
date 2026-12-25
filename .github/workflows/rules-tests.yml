@@ -16,6 +16,7 @@ on:
       - 'Assets/Scripts/**'
       - 'Assets/Resources/**'
       - 'Tests/**'
+      - 'Server/**'
       - '.github/workflows/rules-tests.yml'
   pull_request:
   workflow_dispatch:
@@ -62,5 +63,7 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Compile all scripts against real Unity libraries
         run: dotnet build Tests/UnityCompile
+      - name: Compile the server module
+        run: dotnet build Server/BankTable.csproj
       - name: Play four whole matches on the real screens
         run: pip install fonttools && Tests/Preview/run.sh "$RUNNER_TEMP/preview"

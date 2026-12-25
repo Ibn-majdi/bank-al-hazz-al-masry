@@ -66,6 +66,32 @@ GameCI ما بياخدش ولا بيخزّن الإيميل ولا الباسو�
 
 ---
 
+## ٤. مفتاح السيرفر — مرة واحدة، من المتصفح
+
+سيرفر اللعبة (كود `Server/`) بيترفع على خدمة Unity Cloud Code من GitHub. الرفع محتاج مفتاح من حساب Unity بتاعك.
+
+> **لو Unity طلبت بيانات دفع أو كارت في أي خطوة: وقف وما تكتبش حاجة، وقول لكلود.** الاتفاق إن التجربة من غير تكلفة. توثيق Unity بيقول إن بعض الخدمات بتطلب بيانات دفع قبل ما تفتح وبعضها لأ ([المصدر](https://docs.unity.com/en-us/services/pricing-and-billing))، ومش مكتوب صراحة Cloud Code من أنهي نوع.
+
+1. افتح <https://cloud.unity.com> وسجّل دخول.
+2. من قائمة الحساب اختار **Manage organization**، وبعدها من قائمة **Administration** اختار **Service Accounts**.
+3. اضغط **Create service account**. الاسم: `github`.
+4. في جزء **Project roles** اضغط **Add project role**، اختار مشروع اللعبة، وعلّم على دورين بس:
+   - `Cloud Code Editor`
+   - `Unity Environments Admin`
+5. في جزء **Keys** اضغط **Create key**. هيظهر **Key ID** و**Secret key**. سيب الصفحة مفتوحة لحد ما تخلص الخطوة الجاية.
+6. في الريبو على GitHub: **Settings** ← **Secrets and variables** ← **Actions** ← **New repository secret**، واعمل اتنين:
+
+   | الاسم | القيمة |
+   |---|---|
+   | `UGS_CLI_SERVICE_KEY_ID` | الـ Key ID |
+   | `UGS_CLI_SERVICE_SECRET_KEY` | الـ Secret key |
+
+**المفتاحين ما يتبعتوش في أي شات. مكانهم الـ Secrets بس.** بعد كده كلود يشغّل **Deploy game server** من Actions، ويجرّب عليه ماتش بلاعبين.
+
+أسماء القوائم من [توثيق Unity](https://services.docs.unity.com/docs/service-account-auth/)، والأدوار من [جدول أدوار UGS CLI](https://services.docs.unity.com/guides/ugs-cli/latest/general/troubleshooting/project-roles/).
+
+---
+
 ## لو حصلت مشاكل
 
 - **«لو زرار التفعيل مش موجود أصلًا»:** واجهة رخص Personal بتختلف من نسخة للتانية. التوثيق الرسمي بيحوّل للحالة دي على [مجتمع GameCI على Discord](https://discord.gg/KcF25qStJU). قول لكلود الأول.

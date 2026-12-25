@@ -95,6 +95,9 @@ namespace BankAlHazz
         public static bool IsAuction(char what) => what == OpenAtHalf || what == OpenAtPrice || what == OpenHigh;
         private const string PropertyLetters = "htxmusfd";
 
+        /// <summary>How much a bid adds, 0 when it is not one.</summary>
+        public static int BidStep(string c) => c == "+10" ? 10 : c == "+50" ? 50 : c == "+100" ? 100 : 0;
+
         // helper cards are k and the card's letter, then the number of steps for the one that moves: ks, kg4
         public static bool IsCard(string choice, out char card, out int steps)
         {

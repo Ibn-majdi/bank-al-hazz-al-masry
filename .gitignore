@@ -78,5 +78,6 @@ Tests/*/bin/
 Tests/*/obj/
 !Tests/UnityCompile/UnityCompile.csproj
 !Tests/Preview/Preview.csproj
+!Server/BankTable.csproj
 
 __pycache__/
