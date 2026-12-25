@@ -1,7 +1,0 @@
-/tmp/claude-0/s/033247851549/scratchpad/srv/BankTable.dll
-/tmp/claude-0/s/033247851549/scratchpad/srv/BankTable.deps.json
-/tmp/claude-0/s/033247851549/scratchpad/srv/Unity.Services.CloudCode.Apis.dll
-/tmp/claude-0/s/033247851549/scratchpad/srv/Unity.Services.CloudCode.Core.dll
-/tmp/claude-0/s/033247851549/scratchpad/srv/Microsoft.Extensions.DependencyInjection.Abstractions.dll
-/tmp/claude-0/s/033247851549/scratchpad/srv/Microsoft.Extensions.Logging.Abstractions.dll
-/tmp/claude-0/s/033247851549/scratchpad/srv/Newtonsoft.Json.dll

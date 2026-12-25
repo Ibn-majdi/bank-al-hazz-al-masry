@@ -81,3 +81,7 @@ Tests/*/obj/
 !Server/BankTable.csproj
 
 __pycache__/
+
+# Build output of the server module
+/Server/bin/
+/Server/obj/
