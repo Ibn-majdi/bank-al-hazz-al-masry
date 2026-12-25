@@ -55,7 +55,13 @@ def check(ok, what):
 pack = lambda d: {k: {'value': v, 'visibility': 'member'} for k, v in d.items()}
 seat = lambda p, name: {'id': p.id, 'data': pack({'name': name, 'avatar': 'avatar_04_student', 'ride': 'scooter', 'cards': ''})}
 a, b = Player(), Player()
+start = time.time()
 hello = a.server('Hello')
+while hello != PROTOCOL and time.time() - start < 180:  # Unity takes a while to swap the running version
+    time.sleep(5)
+    hello = a.server('Hello')
+print(f'the new version answered after {time.time() - start:.0f} s')
+del times[1:]
 check(hello == PROTOCOL, f'the server has the rules of version {hello}, the game {PROTOCOL}')
 lobby = a.room('POST', 'create', {'name': 'smoke', 'maxPlayers': 4, 'isPrivate': True, 'player': seat(a, 'A'),
                                  'data': pack({'v': PROTOCOL, 'size': '28', 'minutes': '15', 'ai': '1', 'm': '0', 'plan': ''})})
