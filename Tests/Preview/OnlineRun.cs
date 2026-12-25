@@ -41,13 +41,18 @@ static class OnlineRun
         }
     }
 
+    private static string State(GameManager g) => $"running {g.MatchRunning}, winner {g.Winner?.SeatIndex}, " + string.Join(" ", g.Players.Select(p => $"{p.SeatIndex}:{p.Cash}@{p.Position}{(p.InJail ? "j" : "")}/{p.Cards}/{string.Join(",", p.Properties.Select(q => q.Price + (q.IsMortgaged ? "m" : "") + (q.HasHotel ? "H" : q.Houses > 0 ? "h" + q.Houses : "")))}"));
+
     /// <summary>The server's referee must accept every decision that was made on the screens, and come to the same end.</summary>
     public static void Judge(MatchPlan plan, IEnumerable<MatchAction> decisions, GameManager screen)
     {
         var referee = new Referee(plan); int at = 0;
         foreach (var a in decisions) { if (!referee.Take(a)) throw new Exception($"The referee refused decision {at}: {a.Choice}"); at++; }
-        if (referee.Now != null && !screen.MatchRunning || referee.Game.Fingerprint() != screen.Fingerprint()) throw new Exception($"The referee is somewhere else after {at} decisions");
-        Console.WriteLine($"ok referee: {at} decisions");
+        // alone against the computer, the screen stops at once when the person is bankrupt; the referee has already passed the turn on
+        bool alone = screen.MatchRunning && screen.Players.All(p => p.SeatIndex != 0);
+        if (alone) screen.EndTurn();
+        if ((referee.Now != null) != screen.MatchRunning || !alone && screen.MatchRunning || referee.Game.Fingerprint() != screen.Fingerprint()) throw new Exception($"The referee is somewhere else after {at} decisions: waiting for {referee.Now?.Player.SeatIndex}, {State(referee.Game)}; the screen {State(screen)}; last {string.Join(" ", decisions.TakeLast(4).Select(a => a.Encode()))}");
+        Console.WriteLine($"ok referee: {at} decisions" + (alone ? ", until the person was bankrupt" : ""));
     }
 
     public static void Go(string story, System.Random rng, Action<string> shot)
