@@ -48,6 +48,7 @@ namespace BankAlHazz.Tests
         private TableReply Open(int people = 2, int computers = 0, int minutes = 15, int size = 40)
         {
             foreach (string id in People.Take(people)) store.Lobby.Members.Add(new LobbyMember { Id = id, Data = { ["name"] = id, ["cards"] = "sg" } });
+            store.Lobby.Data["v"] = RoomSession.Protocol;
             store.Lobby.Data["ai"] = computers.ToString(); store.Lobby.Data["minutes"] = minutes.ToString(); store.Lobby.Data["size"] = size.ToString();
             return table.Open("r", "h").Result;
         }
@@ -151,6 +152,33 @@ namespace BankAlHazz.Tests
         }
 
         [Fact]
+        public void Who_left_the_room_is_not_waited_for()
+        {
+            var at = Open();
+            string on = Turn(at), other = on == "h" ? "g" : "h";
+            store.Lobby.Members.RemoveAll(m => m.Id == on);
+            Assert.True(Play(other, at, "").Count > 0);
+        }
+
+        [Fact]
+        public void Two_phones_that_nudge_move_the_match_only_once()
+        {
+            var at = Open(1, 3);
+            for (int i = 0; at.Seat == 0; i++) at = Play("h", at, at.Otherwise);
+            store.Lobby.Members.Add(new LobbyMember { Id = "g" });
+            var first = Play("h", at, "");
+            Assert.Equal((first.Count, "early"), (Play("h", at, "").Count, Play("h", at, "").Error));
+        }
+
+        [Fact]
+        public void A_phone_with_other_rules_cannot_open_a_match()
+        {
+            Open(2);
+            store.Lobby.Data["plan"] = ""; store.Lobby.Data["v"] = "1";
+            Assert.Equal("version", table.Open("r", "h").Result.Error);
+        }
+
+        [Fact]
         public void What_the_room_could_not_show_comes_with_the_next_decision()
         {
             var at = Open();
@@ -166,7 +194,10 @@ namespace BankAlHazz.Tests
         public void A_new_match_in_the_same_room_starts_clean()
         {
             var at = Open();
-            Play(Turn(at), at, "r");
+            at = Play(Turn(at), at, "r");
+            var again = table.Open("r", "h").Result; // the first reply got lost, or two taps
+            Assert.Equal((at.Match, at.Count), (again.Match, again.Count));
+            store.Lobby.Data["plan"] = ""; // everybody went back to the room
             var second = table.Open("r", "h").Result;
             Assert.Equal(at.Match + 1, second.Match);
             Assert.Equal("", ShownLog);

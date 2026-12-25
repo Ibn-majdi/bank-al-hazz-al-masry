@@ -32,9 +32,44 @@ namespace BankAlHazz
         public LobbyState Lobby;
     }
 
+    /// <summary>What the table on the server (Server/Table.cs) answers.</summary>
+    public class TableReply
+    {
+        /// <summary>
+        /// Null when it worked. From the table: closed, not_host, version, too_few, not_yours,
+        /// not_allowed, early, busy. Not reached at all: e_network, e_busy.
+        /// </summary>
+        public string Error { get; set; }
+        public int Match { get; set; }
+        /// <summary>The entries of Log start at From; Count is how many there are in all.</summary>
+        public int From { get; set; }
+        public int Count { get; set; }
+        public string Log { get; set; } = "";
+        /// <summary>Whose decision is next, what happens without one, and in how many seconds anybody may ask for that.</summary>
+        public int Seat { get; set; } = -1;
+        public string Otherwise { get; set; }
+        public int Wait { get; set; }
+        public bool Over { get; set; }
+        public int[] Cash { get; set; }
+
+        /// <summary>From the reply of Unity Cloud Code.</summary>
+        public static TableReply Read(long status, object json)
+        {
+            var o = MiniJson.At(json, "output");
+            if (status != 200 || !(o is Dictionary<string, object>)) return new TableReply { Error = status == 429 ? "e_busy" : "e_network" };
+            Func<string, int> number = key => MiniJson.At(o, key) is double d ? (int)d : 0;
+            return new TableReply
+            {
+                Error = MiniJson.At(o, "error") as string, Match = number("match"), From = number("from"), Count = number("count"),
+                Log = MiniJson.At(o, "log") as string ?? "", Seat = number("seat"), Wait = number("wait"),
+                Otherwise = MiniJson.At(o, "otherwise") as string, Over = MiniJson.At(o, "over") is bool b && b
+            };
+        }
+    }
+
     /// <summary>
-    /// The only thing the game needs from an online service: a shared notice
-    /// board per room. Replies must arrive on Unity's main thread.
+    /// What the game needs from online services: a shared notice board per room,
+    /// and the table that decides. Replies must arrive on Unity's main thread.
     /// </summary>
     public interface ILobbyService
     {
@@ -47,17 +82,21 @@ namespace BankAlHazz
         void UpdateMe(string lobbyId, Dictionary<string, string> mine, Action<LobbyReply> done);
         void KeepAlive(string lobbyId);
         void Leave(string lobbyId);
+        /// <summary>The host asks the server to start a match with everybody in the room.</summary>
+        void OpenTable(string lobbyId, Action<TableReply> done);
+        /// <summary>Make decision number step of a match. An empty choice asks for news and lets the match go on.</summary>
+        void PlayTable(string lobbyId, int match, int step, string choice, Action<TableReply> done);
     }
 
     /// <summary>
-    /// A room and the matches played in it, on one phone. The host writes the
-    /// list of decisions to the room; the others read it and write what they
-    /// want to do next to their own entry. The same list lets a phone that lost
-    /// its connection catch up, and lets a new host continue.
+    /// A room and the matches played in it, on one phone. The server decides: a
+    /// phone sends it wishes and plays the list of decisions that the server
+    /// writes to the room. The same list lets a phone that lost its connection
+    /// catch up.
     /// </summary>
     public class RoomSession : IMatchLink
     {
-        public const string Protocol = "5";
+        public const string Protocol = "6";
         public const int PageLength = 1800, MaxPages = 13; // the list of decisions in the room's data: l0, l1, ...
         private const float PollEvery = 1.2f, AliveEvery = 12, KeepEvery = 12, AwayAfter = 38, HostGoneAfter = 32;
         private const float WriteEvery = 1.05f; // the service allows 60 a minute of each kind: the room, and my own entry
@@ -65,7 +104,7 @@ namespace BankAlHazz
         private readonly ILobbyService service;
         private LobbyState lobby;
         private float clock, nextPoll, nextLobbyWrite, nextMyWrite, nextAlive, nextKeep;
-        private bool polling, writing, left;
+        private bool polling, writing, left, calling;
         private int alive, failures;
         private Dictionary<string, string> forLobby = new Dictionary<string, string>(), forMe = new Dictionary<string, string>();
 
@@ -76,9 +115,14 @@ namespace BankAlHazz
         private int match;                // number of the match being played, 0 = none
         private int finished;             // number of the last match that ended here
         private readonly List<MatchAction> log = new List<MatchAction>();
-        private readonly List<string> pages = new List<string>();
-        private string text = "";
-        private bool wasHost;
+        private readonly List<string> entries = new List<string>(); // the same as written
+        private string wish;              // what this phone's player wants, until the server has it
+        private int wishAt;
+        private int waitingFor = -1;      // the seat whose decision the screen waits for
+        private int fakeAt = -1;          // an entry of the room that the server knows nothing of
+        private string fake;
+        private float nextCall, nextNudge, nextCheck;
+        private bool starting, check, soon;
 
         private RoomSession(ILobbyService s, LobbyState state) { service = s; Adopt(state); }
 
@@ -110,7 +154,7 @@ namespace BankAlHazz
         };
 
         private static Dictionary<string, string> Card(SeatPlan me) =>
-            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "theme", me.Theme }, { "look", me.Outfit }, { "say", "" }, { "req", "" }, { "t", "0" } };
+            new Dictionary<string, string> { { "name", PlayerName.Clean(me.Name) }, { "avatar", me.Avatar }, { "ride", me.Vehicle }, { "cards", me.Cards }, { "theme", me.Theme }, { "look", me.Outfit }, { "say", "" }, { "t", "0" } };
 
         public static string CleanCode(string raw)
         {
@@ -130,7 +174,8 @@ namespace BankAlHazz
         public int BoardSize => Number("size", 40);
         public int Minutes => Number("minutes", 60);
         public int Computers => ComputersIn(lobby);
-        public bool CanStart => IsHost && lobby.Members.Count + Computers >= GameConfig.MinPlayingSeats;
+        public bool Starting => starting;
+        public bool CanStart => IsHost && !starting && lobby.Members.Count + Computers >= GameConfig.MinPlayingSeats;
         /// <summary>The room no longer exists, or this phone is no longer in it.</summary>
         public bool Closed { get; private set; }
         /// <summary>A match has been started that this phone has not opened yet.</summary>
@@ -149,13 +194,27 @@ namespace BankAlHazz
             forLobby[key] = value;
         }
 
-        public void StartMatch(string[] avatars)
+        /// <summary>The server starts it, once the last changes to the room have arrived there.</summary>
+        public void StartMatch() { if (CanStart) { starting = true; startProblem = null; } }
+
+        private string startProblem;
+
+        private void Open()
         {
-            if (!CanStart) return;
-            var plan = PlanFor(lobby, avatars);
-            for (int i = 0; i < MaxPages; i++) if (lobby["l" + i] != "") Write("l" + i, "");
-            Write("plan", plan.Encode());
-            Write("m", (Number("m", 0) + 1).ToString());
+            calling = true;
+            service.OpenTable(lobby.Id, reply =>
+            {
+                calling = false;
+                nextPoll = clock;
+                if (reply.Error == "e_network" || reply.Error == "e_busy" || reply.Error == "busy")
+                {
+                    failures++; // asking again is safe: the server starts it only once
+                    nextCall = clock + Backoff;
+                    return;
+                }
+                starting = false;
+                startProblem = reply.Error == null ? null : "e_other";
+            });
         }
 
         /// <summary>The next match of a room as its settings are now.</summary>
@@ -177,8 +236,14 @@ namespace BankAlHazz
             match = Number("m", 0);
             MySeat = Plan.SeatOf(MyId);
             heard.Clear();
+            log.Clear();
+            entries.Clear();
+            wish = null;
+            waitingFor = fakeAt = -1;
             ReadLog();
             Rewind();
+            check = true; // also tells the server that this player is here
+            nextCheck = nextCall = 0;
         }
 
         /// <summary>The match ended here: back to the room for another one.</summary>
@@ -201,6 +266,12 @@ namespace BankAlHazz
                 forMe["t"] = (++alive).ToString();
             }
             if (IsHost && clock >= nextKeep) { nextKeep = clock + KeepEvery; service.KeepAlive(lobby.Id); }
+            if (starting && MatchWaiting) starting = false; // only the reply got lost
+            if (!calling && clock >= nextCall)
+            {
+                if (starting) { if (forLobby.Count == 0 && !writing && !forMe.ContainsKey("cards")) Open(); }
+                else if (match > 0) AskTable();
+            }
             if (writing || polling) return;
             if (!IsHost) forLobby.Clear();
             if (forLobby.Count > 0 && clock >= nextLobbyWrite) Send(true);
@@ -257,42 +328,95 @@ namespace BankAlHazz
                 Listen(m, s);
             }
 
-            if (IsHost)
-            {
-                if (!wasHost && match > 0) ReadLog(); // taking over: continue the list in the room
-                foreach (var pair in forLobby) lobby.Data[pair.Key] = pair.Value; // not sent yet
-            }
-            else if (match > 0) ReadLog();
-            wasHost = IsHost;
+            if (match > 0) ReadLog();
+            if (IsHost) foreach (var pair in forLobby) lobby.Data[pair.Key] = pair.Value; // not sent yet
         }
 
-        /// <summary>Take the list of decisions from the room.</summary>
+        /// <summary>
+        /// Take new decisions from the room. It can be a little behind what the server
+        /// told this phone itself. Where the two do not agree, the server is asked.
+        /// </summary>
         private void ReadLog()
         {
             if (Number("m", 0) != match) return;
-            var found = new List<string>();
-            for (int i = 0; i < MaxPages && lobby["l" + i] != ""; i++) found.Add(lobby["l" + i]);
-            string all = string.Join("", found.ToArray());
-            if (all.StartsWith(text, StringComparison.Ordinal))
+            var all = new StringBuilder();
+            for (int i = 0; i < MaxPages && lobby["l" + i] != ""; i++) all.Append(lobby["l" + i]);
+            var found = Entries(all.ToString());
+            for (int i = 0; i < found.Length; i++)
             {
-                foreach (string part in all.Substring(text.Length).Split(';')) Add(part);
+                if (i < entries.Count && found[i] == entries[i]) continue;
+                if (i == fakeAt && found[i] == fake) return;
+                if (i < entries.Count || !Add(found[i])) { check = true; return; }
             }
-            else
-            {
-                // this phone was the host and went on alone: the room's list counts
-                MustReplay = Position > 0;
-                log.Clear();
-                foreach (string part in all.Split(';')) Add(part);
-            }
-            text = all;
-            pages.Clear();
-            pages.AddRange(found);
         }
 
-        private void Add(string part)
+        private static string[] Entries(string text) => text.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+
+        private bool Add(string entry)
         {
-            var action = part == "" ? null : MatchAction.Decode(part);
-            if (action != null) log.Add(action);
+            var action = MatchAction.Decode(entry);
+            if (action == null) return false;
+            log.Add(action);
+            entries.Add(entry);
+            nextNudge = clock + Quiet + MySeat * Apart;
+            return true;
+        }
+
+        // ---- the server ------------------------------------------------------------------------
+
+        // Phones ask one after the other, so that mostly one call is enough for all.
+        private const float Quiet = 47, Soon = .8f, Apart = 1.1f, CheckEvery = 10;
+
+        private void AskTable()
+        {
+            if (wish != null && log.Count > wishAt) wish = null; // decided
+            if (check && clock >= nextCheck) { check = false; nextCheck = clock + CheckEvery; Call(0, ""); }
+            else if (wish != null) Call(wishAt, wish);
+            else if (waitingFor >= 0 && Behind == 0 && clock >= nextNudge) Call(log.Count, "");
+        }
+
+        private void Call(int step, string choice)
+        {
+            int asked = match, known = log.Count;
+            calling = true;
+            service.PlayTable(lobby.Id, match, step, choice, reply =>
+            {
+                calling = false;
+                if (left || match != asked) return;
+                nextCall = clock + (reply.Error == "busy" ? .3f : 0);
+                if (reply.Error == "closed") { Closed = true; return; }
+                if (reply.Error != null && reply.Error.StartsWith("e_", StringComparison.Ordinal))
+                {
+                    failures++;
+                    nextCall = clock + Backoff;
+                    if (step == 0 && choice == "") { check = true; nextCheck = 0; }
+                    return;
+                }
+                if (reply.Error == "busy") return;
+                failures = 0;
+                Take(reply, known);
+                if (reply.Error == "not_allowed" || reply.Error == "not_yours") { wish = null; check = true; } // this phone sees another match than the server
+                if (log.Count == reply.Count) nextNudge = clock + Math.Max(Soon, reply.Wait > 0 ? reply.Wait + 1 : 0) + MySeat * Apart;
+            });
+        }
+
+        /// <summary>What the server says counts, whatever stands in the room.</summary>
+        private void Take(TableReply reply, int known)
+        {
+            var told = Entries(reply.Log);
+            int keep = Math.Min(entries.Count, reply.From);
+            while (keep < entries.Count && keep - reply.From < told.Length && entries[keep] == told[keep - reply.From]) keep++;
+            bool more = keep - reply.From < told.Length;
+            // entries that the server did not have when they were already here are not real
+            if (keep < entries.Count && (more || reply.Count < known))
+            {
+                fakeAt = keep;
+                fake = entries[keep];
+                log.RemoveRange(keep, log.Count - keep);
+                entries.RemoveRange(keep, entries.Count - keep);
+                if (Position > keep) MustReplay = true;
+            }
+            for (int i = keep - reply.From; i >= 0 && i < told.Length; i++) if (!Add(told[i])) return;
         }
 
         // ---- the match ------------------------------------------------------------------------
@@ -300,11 +424,13 @@ namespace BankAlHazz
         public MatchPlan Plan { get; private set; }
         public int MySeat { get; private set; }
         public bool Online => true;
+        /// <summary>Here nothing is decided on a phone.</summary>
+        bool IMatchLink.Decides => false;
+        /// <summary>The owner of the room: sets it up and starts matches.</summary>
         public bool IsHost => lobby.HostId == MyId;
         public int Position { get; private set; }
         public int Behind => log.Count - Position;
         public bool MustReplay { get; private set; }
-        public bool NearlyFull => pages.Count >= MaxPages - 1;
 
         public bool IsAway(int seat)
         {
@@ -323,36 +449,32 @@ namespace BankAlHazz
         public bool TryNext(out MatchAction action)
         {
             action = Position < log.Count ? log[Position++] : null;
+            if (action != null) waitingFor = -1;
             return action != null;
         }
 
-        public void Rewind() { Position = 0; MustReplay = false; }
-
-        public void Commit(MatchAction action)
+        public void Rewind()
         {
-            string entry = action.Encode() + ";";
-            if (pages.Count == 0 || pages[pages.Count - 1].Length + entry.Length > PageLength && pages.Count < MaxPages) pages.Add("");
-            int last = pages.Count - 1;
-            pages[last] += entry;
-            text += entry;
-            log.Add(action);
-            Write("l" + last, pages[last]);
+            if (Position > 0 && !MustReplay) check = true; // the list did not fit the match on this phone: is it the server's?
+            Position = 0;
+            MustReplay = false;
         }
+
+        public void Commit(MatchAction action) => throw new InvalidOperationException("Only the server decides");
 
         public void Request(int step, string choice)
         {
-            forMe["req"] = match + ":" + step + ":" + choice;
-            forMe["t"] = (++alive).ToString();
+            wishAt = step;
+            wish = choice;
         }
 
-        public bool TryRequest(int seat, int step, out string choice)
+        public void WaitFor(int seat)
         {
-            choice = null;
-            var m = lobby.Member(Plan.Seats[seat].Id);
-            var f = m == null ? new string[0] : m["req"].Split(':');
-            if (f.Length != 3 || f[0] != match.ToString() || f[1] != step.ToString()) return false;
-            choice = f[2];
-            return true;
+            if (waitingFor != seat) { waitingFor = seat; soon = false; }
+            // the server plays for computers and missing players, but not faster than the phones can show it
+            if (soon || !Plan.Seats[seat].IsAI && !IsAway(seat)) return;
+            soon = true;
+            nextNudge = Math.Min(nextNudge, clock + Soon + MySeat * Apart);
         }
 
         // ---- chat -------------------------------------------------------------------
@@ -390,7 +512,7 @@ namespace BankAlHazz
             if (seat >= 0 && heard.Count < 8) heard.Enqueue(new KeyValuePair<int, string>(seat, line));
         }
 
-        public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : !IsHost && Silent(lobby.HostId) > HostGoneAfter ? "p_host_gone" : null;
+        public string Problem => Closed ? "e_closed" : failures >= 3 ? "p_reconnecting" : match == 0 && startProblem != null ? startProblem : match == 0 && !IsHost && Silent(lobby.HostId) > HostGoneAfter ? "p_host_gone" : null;
 
         /// <summary>For good. If the host leaves, the service picks another one.</summary>
         public void Leave()

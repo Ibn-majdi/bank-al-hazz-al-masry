@@ -141,8 +141,8 @@ namespace BankAlHazz
         MatchPlan Plan { get; }
         int MySeat { get; }
         bool Online { get; }
-        /// <summary>Does this phone decide? Can change during a match when the host leaves.</summary>
-        bool IsHost { get; }
+        /// <summary>Is the match decided on this phone? Online the server does it.</summary>
+        bool Decides { get; }
         /// <summary>The player of this seat is gone: the computer plays for them.</summary>
         bool IsAway(int seat);
 
@@ -152,10 +152,9 @@ namespace BankAlHazz
         void Rewind();            // play from the first decision again
         bool MustReplay { get; }  // what was played here is not what the room agreed on
 
-        void Commit(MatchAction action);                          // host
-        bool TryRequest(int seat, int step, out string choice);   // host: what a player asked for
-        void Request(int step, string choice);                    // everyone else
-        bool NearlyFull { get; }                                  // host: end the match soon
+        void Commit(MatchAction action);         // when this phone decides
+        void Request(int step, string choice);   // otherwise: what the player here wants
+        void WaitFor(int seat);                  // everything is played; the decision of this seat is next
 
         /// <summary>Say a line of QuickChat to the others. Not part of the match: it may arrive late or never.</summary>
         void Say(string line);
@@ -175,7 +174,7 @@ namespace BankAlHazz
         public MatchPlan Plan { get; private set; }
         public int MySeat => 0;
         public bool Online => false;
-        public bool IsHost => true;
+        public bool Decides => true;
         public bool IsAway(int seat) => false;
         public int Position { get; private set; }
         public int Behind => log.Count - Position;
@@ -187,9 +186,8 @@ namespace BankAlHazz
         public void Rewind() => Position = 0;
         public bool MustReplay => false;
         public void Commit(MatchAction action) => log.Add(action);
-        public bool TryRequest(int seat, int step, out string choice) { choice = null; return false; }
         public void Request(int step, string choice) { }
-        public bool NearlyFull => false;
+        public void WaitFor(int seat) { }
         public void Say(string line) { }
         public bool TryHear(out int seat, out string line) { seat = 0; line = null; return false; }
         public string Problem => null;

@@ -7,8 +7,6 @@ namespace BankAlHazz.Tests
 {
     public class OnlineTests
     {
-        private static readonly string[] Avatars = { "a", "b", "c", "d" };
-
         private readonly LoopbackCloud cloud = new LoopbackCloud(7);
         private readonly List<RoomSession> rooms = new List<RoomSession>();
 
@@ -39,15 +37,34 @@ namespace BankAlHazz.Tests
             var host = Create(cloud.Connect("h"));
             var guest = Join(cloud.Connect("g"), host.Code).room;
             Run(3);
-            host.StartMatch(Avatars);
-            host.OpenMatch();
+            host.StartMatch();
             Run(4);
-            Assert.True(guest.MatchWaiting);
+            Assert.True(host.MatchWaiting && guest.MatchWaiting);
+            host.OpenMatch();
             guest.OpenMatch();
             return (host, guest);
         }
 
-        private static MatchAction Act(string choice, int check = 5) => new MatchAction { Choice = choice, Seed = 0xABCDEF, SecondsLeft = 900, Check = check };
+        private Server.Sitting Kept(RoomSession room) => cloud.Tables.Kept[room.LobbyId];
+
+        /// <summary>What the server waits for.</summary>
+        private Ask Next(RoomSession room)
+        {
+            var referee = new Referee(MatchPlan.Decode(Kept(room).Plan));
+            foreach (string part in Kept(room).Log.Split(';').Where(x => x != "")) Assert.True(referee.Take(MatchAction.Decode(part)));
+            return referee.Now;
+        }
+
+        /// <summary>Whoever is next does the plainest thing. True until the match is over.</summary>
+        private bool Move(RoomSession at, params RoomSession[] players)
+        {
+            var ask = Next(at);
+            if (ask == null) return false;
+            var on = players.FirstOrDefault(p => p.MySeat == ask.Player.SeatIndex);
+            Read(on);
+            on.Request(on.Position, ask.Otherwise);
+            return true;
+        }
 
         private static List<string> Read(IMatchLink link)
         {
@@ -142,7 +159,8 @@ namespace BankAlHazz.Tests
             var host = Create(cloud.Connect("h"));
             RoomSession.Join(cloud.Connect("g"), host.Code, new SeatPlan { Name = "a", Avatar = "a", Outfit = "1283" }, (r, e) => rooms.Add(r));
             Run(4);
-            host.StartMatch(Avatars);
+            host.StartMatch();
+            Run(4);
             host.OpenMatch();
             Assert.Equal("1283", host.Plan.Seats[1].Outfit);
             Assert.Equal(Wardrobe.Plain, host.Plan.Seats[0].Outfit);
@@ -191,19 +209,66 @@ namespace BankAlHazz.Tests
             Assert.Equal(host.Plan.Encode(), guest.Plan.Encode());
             Assert.Equal(0, host.MySeat);
             Assert.Equal(1, guest.MySeat);
-            host.Commit(Act("r"));
-            host.Commit(Act("+50"));
-            Run(4);
-            Assert.Equal(new[] { "r", "+50" }, Read(guest));
-            guest.Request(2, "b");
-            Run(4);
-            Assert.True(host.TryRequest(1, 2, out string choice));
-            Assert.Equal("b", choice);
-            Assert.False(host.TryRequest(1, 3, out _)); // it was for another decision
+            Assert.True(Move(host, host, guest));
+            Run(3);
+            Assert.True(Move(host, host, guest));
+            Run(3);
+            string all = Kept(host).Log;
+            Assert.Equal(2, all.Count(c => c == ';'));
+            host.Rewind(); guest.Rewind();
+            var seen = Read(host);
+            Assert.StartsWith("r", seen[0]);
+            Assert.Equal(seen, Read(guest));
         }
 
         [Fact]
-        public void A_long_match_survives_a_bad_connection_and_ends_before_the_room_is_full()
+        public void A_wish_arrives_through_a_bad_connection_and_counts_once()
+        {
+            var (host, guest) = Match();
+            cloud.FailureRate = .5f;
+            for (int i = 0; i < 12; i++) { for (int t = 0; t < 80 && Kept(host).Log.Count(c => c == ';') == i; t++) { Move(host, host, guest); Run(5); } Run(10); Assert.Equal(i + 1, Kept(host).Log.Count(c => c == ';')); }
+        }
+
+        [Fact]
+        public void A_phone_that_asks_for_something_forbidden_changes_nothing()
+        {
+            var (host, guest) = Match();
+            var ask = Next(host);
+            var on = ask.Player.SeatIndex == 0 ? host : guest;
+            on.Request(0, "e"); // before the dice
+            Run(3);
+            Assert.Equal("", Kept(host).Log);
+            on.Request(0, "r");
+            Run(3);
+            Assert.StartsWith("r~", Kept(host).Log);
+        }
+
+        [Fact]
+        public void A_host_who_writes_a_match_of_his_own_is_not_believed()
+        {
+            var (host, guest) = Match();
+            for (int i = 0; i < 3; i++) { Move(host, host, guest); Run(3); }
+            Read(guest);
+            var cheat = cloud.Room(host.Code).Data;
+            cloud.Connect("h").Update(host.LobbyId, new Dictionary<string, string> { { "l0", "r~1" + cheat["l0"].Substring(2) } }, r => { });
+            Run(15);
+            guest.Rewind();
+            Assert.Equal(Kept(host).Log.Split(';').Where(x => x != "").Select(x => MatchAction.Decode(x).Choice), Read(guest));
+            // a match with something added at its end
+            cloud.Connect("h").Update(host.LobbyId, new Dictionary<string, string> { { "l0", Kept(host).Log + "b~~100~~5;" } }, r => { });
+            Run(3);
+            Read(guest);
+            guest.WaitFor(0);
+            Run(60);
+            Assert.True(guest.MustReplay);
+            guest.Rewind();
+            Run(30); // the room still says so
+            Assert.Equal(Kept(host).Log.Count(c => c == ';'), Read(guest).Count);
+            Assert.False(guest.MustReplay);
+        }
+
+        [Fact]
+        public void A_whole_match_survives_a_bad_connection()
         {
             cloud.FailureRate = .1f;
             RoomSession host = null, guest = null;
@@ -211,25 +276,54 @@ namespace BankAlHazz.Tests
             rooms.Add(host);
             for (int i = 0; guest == null; i++) { RoomSession.Join(cloud.Connect("g" + i), host.Code, Me("y", "b"), (r, e) => guest = guest ?? r); Run(1); }
             rooms.Add(guest);
+            host.Set("minutes", 15); host.Set("ai", 2);
             Run(5);
-            host.StartMatch(Avatars); host.OpenMatch();
-            Run(15);
-            guest.OpenMatch();
-            int sent = 0;
-            while (!host.NearlyFull) { host.Commit(Act("h" + sent % 40, sent % 4096)); if (++sent % 20 == 0) Run(1); }
-            Run(40);
-            Assert.Equal(sent, Read(guest).Count);
-            Assert.True(sent > 1000, $"only {sent} decisions fit");
+            host.StartMatch();
+            for (int i = 0; !host.MatchWaiting; i++) { Assert.True(i < 20); Run(5); }
+            Run(5);
+            Assert.Equal(1, Kept(host).Match);
+            host.OpenMatch(); guest.OpenMatch();
+            for (int i = 0; ; i++)
+            {
+                Assert.True(i < 3000);
+                var ask = Next(host);
+                if (ask == null) break;
+                foreach (var r in new[] { host, guest }) { Read(r); r.WaitFor(ask.Player.SeatIndex); if (r.MySeat == ask.Player.SeatIndex) r.Request(r.Position, ask.Otherwise); }
+                Run(2);
+            }
+            Run(20);
+            host.Rewind(); guest.Rewind();
+            Assert.Equal(Read(host), Read(guest));
+            Assert.Equal(Kept(host).Log.Count(c => c == ';'), host.Position);
             Assert.True(cloud.LongestValue <= 1800);
             Assert.True(cloud.MostKeys <= 20);
+        }
+
+        [Fact]
+        public void The_server_goes_on_without_somebody_who_left()
+        {
+            var (host, guest) = Match();
+            host.Leave();
+            rooms.Remove(host);
+            Run(4);
+            Assert.True(guest.IsHost);
+            for (int i = 0; i < 40 && Kept(guest).Log.Count(c => c == ';') < 12; i++)
+            {
+                var ask = Next(guest);
+                Read(guest); guest.WaitFor(ask.Player.SeatIndex);
+                if (ask.Player.SeatIndex == 1) guest.Request(guest.Position, ask.Otherwise);
+                Run(3);
+            }
+            Assert.True(Kept(guest).Log.Count(c => c == ';') >= 12);
+            Assert.False(guest.MustReplay);
         }
 
         [Fact]
         public void Someone_who_returns_reads_the_match_from_its_start()
         {
             var (host, guest) = Match();
-            for (int i = 0; i < 30; i++) host.Commit(Act("r"));
-            Run(5);
+            for (int i = 0; i < 6; i++) { Move(host, host, guest); Run(3); }
+            int made = Kept(host).Log.Count(c => c == ';');
             rooms.Remove(guest); // the app was closed
             Assert.False(host.IsAway(1));
             Run(55);
@@ -240,31 +334,17 @@ namespace BankAlHazz.Tests
             rooms.Add(back);
             Assert.True(back.MatchWaiting);
             back.OpenMatch();
-            Assert.Equal(30, Read(back).Count);
+            Assert.Equal(made, Read(back).Count);
             Run(18);
             Assert.False(host.IsAway(1));
         }
 
         [Fact]
-        public void When_the_host_leaves_another_player_continues_the_same_list()
+        public void A_silent_host_is_reported_in_the_room()
         {
-            var (host, guest) = Match();
-            host.Commit(Act("r"));
-            Run(4);
-            host.Leave();
-            rooms.Remove(host);
-            Run(4);
-            Assert.True(guest.IsHost);
-            Assert.True(guest.IsAway(0));
-            guest.Commit(Act("e"));
-            Assert.Equal(new[] { "r", "e" }, Read(guest));
-            Assert.False(guest.MustReplay);
-        }
-
-        [Fact]
-        public void A_silent_host_is_reported_to_the_others()
-        {
-            var (host, guest) = Match();
+            var host = Create(cloud.Connect("h"));
+            var guest = Join(cloud.Connect("g"), host.Code).room;
+            Run(3);
             rooms.Remove(host);
             Run(50);
             Assert.Equal("p_host_gone", guest.Problem);
@@ -282,7 +362,8 @@ namespace BankAlHazz.Tests
             Run(4);
             Assert.Null(Join(cloud.Connect("y"), host.Code).error);
             Run(4);
-            host.StartMatch(Avatars);
+            // the first match is not over for the server, but its room is free again
+            host.StartMatch();
             guest.CloseMatch();
             Run(4);
             Assert.True(host.MatchWaiting && guest.MatchWaiting);
@@ -312,6 +393,13 @@ namespace BankAlHazz.Tests
 
         [Fact]
         public void Names_keep_only_letters_the_font_has() => Assert.Equal("أحمد Ali 7", PlayerName.Clean("  أحمد 😀  <Ali> 7"));
+
+        [Fact]
+        public void The_reply_of_the_server_is_read()
+        {
+            var r = TableReply.Read(200, MiniJson.Parse("{\"output\":{\"cash\":[1500,1300],\"count\":2,\"error\":null,\"from\":1,\"log\":\"e~~3~~5;\",\"match\":4,\"otherwise\":\"r\",\"over\":true,\"seat\":1,\"wait\":45}}"));
+            Assert.Equal((null, 4, 1, 2, "e~~3~~5;", 1, "r", 45, true), (r.Error, r.Match, r.From, r.Count, r.Log, r.Seat, r.Otherwise, r.Wait, r.Over));
+        }
 
         [Fact]
         public void Json_reads_back_what_it_wrote_and_refuses_nonsense()

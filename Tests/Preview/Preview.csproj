@@ -9,6 +9,6 @@
   <ItemGroup>
     <Compile Include="../../Assets/Scripts/**/*.cs" LinkBase="GameCode" />
     <Compile Include="../LoopbackLobby.cs" />
-    <Compile Include="../../Server/Referee.cs" />
+    <Compile Include="../../Server/Referee.cs;../../Server/Table.cs" />
   </ItemGroup>
 </Project>

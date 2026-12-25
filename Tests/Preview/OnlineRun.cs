@@ -96,7 +96,7 @@ static class OnlineRun
 
         // the match: each phone gets a screen of its own
         App.Instance.Room = null; App.Instance.ShowMenu();
-        phones[0].Room.StartMatch(MenuScreen.Avatars);
+        phones[0].Room.StartMatch();
         void Open(Phone p) { Until(() => p.Room.MatchWaiting, "the match"); p.Room.OpenMatch(); p.Root = Ui.Fill(app, "phone"); p.Root.gameObject.AddComponent<MatchScreen>().Link = p.Room; Frame(); }
         foreach (var p in phones) Open(p);
         app.kids[0].gameObject.SetActive(false); // the menu under them
@@ -156,6 +156,6 @@ static class OnlineRun
         foreach (var p in phones) p.Root?.gameObject.SetActive(p == here.Last()); shot("26-online-winner");
         var kept = cloud.Room(phones[0].Room.Code).Data;
         Judge(here[0].Room.Plan, string.Concat(Enumerable.Range(0, RoomSession.MaxPages).Select(i => kept.TryGetValue("l" + i, out string page) ? page : "")).Split(';').Where(x => x != "").Select(MatchAction.Decode), here.Last().Game);
-        Console.WriteLine($"ok online {story} {dropped}: {count} phones, phrase in {string.Join("+", saidWhere)}, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
+        Console.WriteLine($"ok online {story} {dropped}: {count} phones, phrase in {string.Join("+", saidWhere)}, {frame / 30} s, {here[0].Room.Position} decisions, {cloud.Requests} requests, {cloud.Calls} to the server, longest value {cloud.LongestValue}, most keys {cloud.MostKeys}, end {ends[0]}");
     }
 }

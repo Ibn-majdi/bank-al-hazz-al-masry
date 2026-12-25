@@ -18,12 +18,13 @@ namespace BankAlHazz.UI
     }
 
     /// <summary>
-    /// Unity's free Authentication and Lobby services over plain HTTPS. No
+    /// Unity's Authentication, Lobby and Cloud Code services over plain HTTPS. No
     /// account is asked for: each phone gets an anonymous player.
     /// </summary>
     public class UnityLobby : ILobbyService
     {
-        private const string Auth = "https://player-auth.services.api.unity.com/v1/authentication/", Rooms = "https://lobby.services.api.unity.com/v1/";
+        private const string Auth = "https://player-auth.services.api.unity.com/v1/authentication/", Rooms = "https://lobby.services.api.unity.com/v1/",
+            Server = "https://cloud-code.services.api.unity.com/v1/projects/" + OnlineConfig.ProjectId + "/modules/BankTable/";
         private const string SessionKey = "session";
 
         private readonly MonoBehaviour runner;
@@ -73,6 +74,27 @@ namespace BankAlHazz.UI
         public void KeepAlive(string lobbyId) => Send("POST", lobbyId + "/heartbeat", () => new Dictionary<string, object>(), r => { });
 
         public void Leave(string lobbyId) => Send("DELETE", lobbyId + "/players/" + MyId, null, r => { });
+
+        public void OpenTable(string lobbyId, Action<TableReply> done) =>
+            runner.StartCoroutine(Ask("Open", new Dictionary<string, object> { { "room", lobbyId } }, done));
+
+        public void PlayTable(string lobbyId, int match, int step, string choice, Action<TableReply> done) =>
+            runner.StartCoroutine(Ask("Play", new Dictionary<string, object> { { "room", lobbyId }, { "match", match }, { "step", step }, { "choice", choice } }, done));
+
+        /// <summary>A function of the game server (Server/Module.cs).</summary>
+        private IEnumerator Ask(string function, Dictionary<string, object> values, Action<TableReply> done)
+        {
+            if (token == null || Time.realtimeSinceStartup > tokenUntil) yield return SignIn();
+            if (token == null) { done(new TableReply { Error = "e_network" }); yield break; }
+            using (var request = Request("POST", Server + function, MiniJson.Write(new Dictionary<string, object> { { "params", values } })))
+            {
+                request.timeout = 16; // the server may have to wake up; it gives up after 15 seconds itself
+                request.SetRequestHeader("Authorization", "Bearer " + token);
+                yield return request.SendWebRequest();
+                if (request.responseCode == 401) token = null;
+                done(TableReply.Read(request.responseCode, MiniJson.Parse(request.downloadHandler.text)));
+            }
+        }
 
         private Dictionary<string, object> Me(Dictionary<string, string> data) => new Dictionary<string, object> { { "id", MyId }, { "data", Pack(data) } };
 

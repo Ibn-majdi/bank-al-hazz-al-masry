@@ -14,9 +14,9 @@ public class LoopbackCloud
     private readonly Random rng;
     private float now;
     public float FailureRate, Delay = .15f;
-    public int Requests, LongestValue, MostKeys;
+    public int Calls, Requests, LongestValue, MostKeys;
 
-    public LoopbackCloud(int seed) { rng = new Random(seed); }
+    public LoopbackCloud(int seed) { rng = new Random(seed); Tables = new Store(this); }
     public Phone Connect(string id) => new Phone(this, id);
     public LobbyState Room(string code) => rooms.Values.First(r => r.Code == code);
 
@@ -26,11 +26,41 @@ public class LoopbackCloud
         foreach (var m in mail.Where(m => m.at <= now).ToList()) { mail.Remove(m); m.go(); }
     }
 
+    private void Put(Dictionary<string, string> into, Dictionary<string, string> data)
+    {
+        foreach (var p in data) { into[p.Key] = p.Value; LongestValue = Math.Max(LongestValue, p.Value.Length); }
+        MostKeys = Math.Max(MostKeys, into.Count);
+    }
+
     private static LobbyState Copy(LobbyState r) => new LobbyState
     {
         Id = r.Id, Code = r.Code, HostId = r.HostId, Version = r.Version, Data = new Dictionary<string, string>(r.Data),
         Members = r.Members.Select(m => new LobbyMember { Id = m.Id, Data = new Dictionary<string, string>(m.Data) }).ToList()
     };
+
+    public readonly Store Tables;
+
+    public class Store : BankAlHazz.Server.ITableStore
+    {
+        private readonly LoopbackCloud cloud;
+        public readonly Dictionary<string, BankAlHazz.Server.Sitting> Kept = new();
+        public Store(LoopbackCloud c) { cloud = c; }
+        public long Now => 1_000_000 + (long)(cloud.now * 1000);
+        private static BankAlHazz.Server.Sitting Copy(BankAlHazz.Server.Sitting s) => new() { Match = s.Match, Host = s.Host, Plan = s.Plan, Log = s.Log, Started = s.Started, Last = s.Last, Batch = s.Batch, Away = s.Away, Over = s.Over, Lock = s.Lock };
+        public System.Threading.Tasks.Task<BankAlHazz.Server.Sitting> Load(string room) => System.Threading.Tasks.Task.FromResult(Kept.TryGetValue(room, out var s) ? Copy(s) : null);
+        public System.Threading.Tasks.Task<bool> Save(string room, BankAlHazz.Server.Sitting s)
+        {
+            bool free = !Kept.TryGetValue(room, out var old) || old.Lock == s.Lock;
+            if (free) { Kept[room] = Copy(s); Kept[room].Lock = ((old == null ? 0 : int.Parse(old.Lock)) + 1).ToString(); }
+            return System.Threading.Tasks.Task.FromResult(free);
+        }
+        public System.Threading.Tasks.Task<LobbyState> Room(string room) => System.Threading.Tasks.Task.FromResult(cloud.rooms.TryGetValue(room, out var r) ? r : null);
+        public System.Threading.Tasks.Task Show(string room, string host, Dictionary<string, string> data)
+        {
+            if (cloud.rooms.TryGetValue(room, out var r)) { cloud.Put(r.Data, data); r.Version++; }
+            return System.Threading.Tasks.Task.CompletedTask;
+        }
+    }
 
     public class Phone : ILobbyService
     {
@@ -62,11 +92,7 @@ public class LoopbackCloud
             return new LobbyReply { Error = error, Lobby = r };
         }
 
-        private void Put(Dictionary<string, string> into, Dictionary<string, string> data)
-        {
-            foreach (var p in data) { into[p.Key] = p.Value; cloud.LongestValue = Math.Max(cloud.LongestValue, p.Value.Length); }
-            cloud.MostKeys = Math.Max(cloud.MostKeys, into.Count);
-        }
+        private void Put(Dictionary<string, string> into, Dictionary<string, string> data) => cloud.Put(into, data);
 
         public void Create(int max, Dictionary<string, string> data, Dictionary<string, string> mine, Action<LobbyReply> done) => Ask(() =>
         {
@@ -104,6 +130,17 @@ public class LoopbackCloud
         }
 
         public void KeepAlive(string id) { }
+
+        // The real server code, on this cloud's rooms and clock.
+        public void OpenTable(string id, Action<TableReply> done) => Table(t => t.Open(id, MyId), done);
+        public void PlayTable(string id, int match, int step, string choice, Action<TableReply> done) => Table(t => t.Play(id, MyId, match, step, choice), done);
+
+        private void Table(Func<BankAlHazz.Server.Table, System.Threading.Tasks.Task<TableReply>> work, Action<TableReply> done)
+        {
+            TableReply answer = null;
+            cloud.Calls++;
+            Ask(() => { answer = work(new BankAlHazz.Server.Table(cloud.Tables)).Result; return new LobbyReply(); }, r => done(r.Error != null ? new TableReply { Error = r.Error } : answer));
+        }
 
         public void Leave(string id) => Ask(() => With(id, r =>
         {

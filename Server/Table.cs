@@ -31,23 +31,6 @@ namespace BankAlHazz.Server
         Task Show(string room, string host, Dictionary<string, string> data);
     }
 
-    public class TableReply
-    {
-        /// <summary>Null when it worked. Otherwise: closed, not_host, too_few, not_yours, not_allowed, early, busy.</summary>
-        public string Error { get; set; }
-        public int Match { get; set; }
-        /// <summary>The entries of Log start at From; Count is how many there are in all.</summary>
-        public int From { get; set; }
-        public int Count { get; set; }
-        public string Log { get; set; } = "";
-        /// <summary>Whose decision is next, what happens without one, and in how many seconds anybody may ask for that.</summary>
-        public int Seat { get; set; } = -1;
-        public string Otherwise { get; set; }
-        public int Wait { get; set; }
-        public bool Over { get; set; }
-        public int[] Cash { get; set; }
-    }
-
     /// <summary>
     /// The table on the server. It alone rolls the dice, keeps the clock, plays for
     /// computers and missing players, and judges what everybody asks for. Phones
@@ -70,9 +53,15 @@ namespace BankAlHazz.Server
             var lobby = await store.Room(room);
             if (lobby == null || lobby.Member(caller) == null) return new TableReply { Error = "closed" };
             if (lobby.HostId != caller) return new TableReply { Error = "not_host" };
+            if (lobby["v"] != RoomSession.Protocol) return new TableReply { Error = "version" };
+            var old = await store.Load(room);
+            if (old != null && !old.Over && old.Match == lobby.Number("m", 0) && lobby["plan"] == old.Plan)
+            {
+                int count; // asked twice: the first reply got lost
+                return Answer(old, Replay(MatchPlan.Decode(old.Plan), old.Log, out count), 0);
+            }
             var plan = MatchPlan.Decode(RoomSession.PlanFor(lobby, Wardrobe.Characters).Encode()); // unusable settings come out null
             if (plan == null || plan.Seats.Count < GameConfig.MinPlayingSeats) return new TableReply { Error = "too_few" };
-            var old = await store.Load(room);
             long now = store.Now;
             var s = new Sitting { Match = Math.Max(old == null ? 0 : old.Match, lobby.Number("m", 0)) + 1, Host = caller, Plan = plan.Encode(), Started = now, Last = now, Lock = old == null ? null : old.Lock };
             var referee = new Referee(plan);
@@ -112,9 +101,10 @@ namespace BankAlHazz.Server
                 bool computer = ask.Player.IsAI || s.Away.Contains(next.ToString());
                 if (string.IsNullOrEmpty(choice))
                 {
-                    if (!computer)
+                    if (step != count) error = "early"; // others were here already, and this phone has not seen it
+                    else if (!computer)
                     {
-                        if (Wait(s, ask) > 0) error = "early";
+                        if (Wait(s, ask) > 0 && !await Left(room, plan.Seats[next].Id)) error = "early";
                         else
                         {
                             Add(s, referee, ask.Otherwise);
@@ -146,6 +136,12 @@ namespace BankAlHazz.Server
                 return reply;
             }
             return new TableReply { Error = "busy" };
+        }
+
+        private async Task<bool> Left(string room, string player)
+        {
+            var lobby = await store.Room(room);
+            return lobby != null && lobby.Member(player) == null;
         }
 
         // ---- the list of decisions ---------------------------------------------------------
@@ -210,7 +206,7 @@ namespace BankAlHazz.Server
             {
                 Match = s.Match, From = from, Count = entries.Length, Log = string.Concat(entries.Skip(from).Select(e => e + ";")),
                 Seat = ask == null ? -1 : ask.Player.SeatIndex, Otherwise = ask == null ? null : ask.Otherwise,
-                Wait = ask == null || ask.Player.IsAI ? 0 : Wait(s, ask), Over = s.Over,
+                Wait = ask == null || ask.Player.IsAI || s.Away.Contains(ask.Player.SeatIndex.ToString()) ? 0 : Wait(s, ask), Over = s.Over,
                 Cash = Decoded(s).Select((x, i) => CashOf(referee, i)).ToArray()
             };
         }

@@ -689,13 +689,12 @@ namespace BankAlHazz.UI
         private enum Clock { Full, GoOn, Landing, Bid }
 
         /// <summary>
-        /// Wait for the next decision of the match. On the host it is made here:
-        /// by the person holding the phone, by the computer, or by a request from
-        /// another phone. Everywhere else it arrives through the link.
+        /// Wait for the next decision of the match. Alone it is made here, by the
+        /// person holding the phone or by the computer. Online it arrives from the
+        /// server, also the one that was asked for here.
         /// </summary>
         private IEnumerator Decide(Player p, Func<string, bool> allowed, Func<string> computer, string onTimeout, float think = 0, Clock time = Clock.GoOn)
         {
-            const float Patience = 12; // for a phone that is still showing the last move
             bool mine = p == me, asked = false, decidedHere = false;
             float waited = 0;
             if (training != null && training.GiveHouses(me, board, bank, game.HousesForHotel)) yield return Raise(board.PropertiesInGroup(Training.Groups[0]));
@@ -708,17 +707,18 @@ namespace BankAlHazz.UI
             while (true)
             {
                 if (Link.MustReplay) yield return StartOver();
-                if (Link.TryNext(out act)) break;
+                bool showing = Link.Behind > 0 && !mine && !Ui.Fast && waited < think; // time to see whose turn it is
+                if (!showing && Link.TryNext(out act)) break;
+                if (Link.Behind == 0) Link.WaitFor(p.SeatIndex);
                 CatchUp(false);
                 string c = null;
                 bool late = game.TurnTimeRemaining <= 0;
                 choosing = p.IsAI || Link.IsAway(p.SeatIndex) ? null : p;
-                if (Link.IsHost)
+                if (Link.Decides)
                 {
                     if (p.IsAI && training != null && training.Now != null) { if (waited >= think) c = training.Now.Choice; }
-                    else if (p.IsAI || Link.IsAway(p.SeatIndex)) { if (waited >= think) c = computer(); }
-                    else if (mine) c = choice ?? (late ? onTimeout : null);
-                    else if (!Link.TryRequest(p.SeatIndex, Link.Position, out c) || !allowed(c)) c = game.TurnTimeRemaining < -Patience && waited > Patience ? onTimeout : null;
+                    else if (p.IsAI) { if (waited >= think) c = computer(); }
+                    else c = choice ?? (late ? onTimeout : null);
                     if (c != null)
                     {
                         if (mine && choice == null) News("time_up", me, sayYou: false);
@@ -729,7 +729,7 @@ namespace BankAlHazz.UI
                             Choice = c,
                             Seed = c != MatchAction.Roll ? 0 : fixedDice != 0 ? fixedDice : MatchAction.NewSeed(),
                             SecondsLeft = Mathf.CeilToInt(game.MatchTimeRemaining),
-                            LastRound = game.MatchTimeRemaining <= 0 || Link.NearlyFull,
+                            LastRound = game.MatchTimeRemaining <= 0,
                             Check = game.Fingerprint()
                         });
                         decidedHere = true;
@@ -752,11 +752,14 @@ namespace BankAlHazz.UI
             choosing = null;
             ShowClock(); // gone now, not a frame later: the dice may already be falling
             if (mine) dialogs.Close();
-            if (Link.Behind > 6) CatchUp(true);
+            if (Link.Behind > TooFar) CatchUp(true);
             if (act.Check != game.Fingerprint()) yield return StartOver();
             game.SyncClock(decidedHere ? game.MatchTimeRemaining : act.SecondsLeft, act.LastRound);
             if (act.Seed != 0) dice.SetSeed(act.Seed);
         }
+
+        /// <summary>The server decides for computers up to six times at once; more than two of those is a phone that was away.</summary>
+        private const int TooFar = 12;
 
         /// <summary>Play what was missed without motion, then draw where the match is now.</summary>
         private void CatchUp(bool on)
@@ -1003,7 +1006,7 @@ namespace BankAlHazz.UI
 
         private IEnumerator Play()
         {
-            if (Link.Behind > 6) CatchUp(true);
+            if (Link.Behind > TooFar) CatchUp(true);
             else { Panel(Localization.Get("start_match")); room.BankerSays("bank_hello"); }
             yield return Ui.Wait(1.6f);
             while (game.MatchRunning)

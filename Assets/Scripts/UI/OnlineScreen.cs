@@ -44,7 +44,7 @@ namespace BankAlHazz.UI
         /// <summary>Everything the room screen shows, to redraw it only when something changed.</summary>
         private static string Look()
         {
-            string s = Room.IsHost + "|" + Room.BoardSize + "|" + Room.Minutes + "|" + Room.Computers + "|" + Room.Problem;
+            string s = Room.IsHost + "|" + Room.BoardSize + "|" + Room.Minutes + "|" + Room.Computers + "|" + Room.Problem + "|" + Room.Starting;
             foreach (var m in Room.Members) s += "|" + m.Id + m["name"] + m["avatar"] + m["look"] + Room.IsHostId(m.Id);
             return s;
         }
@@ -203,7 +203,7 @@ namespace BankAlHazz.UI
                 for (int i = 0; i <= most; i++) numbers[i] = i;
                 Choice("computers", 465, numbers, computers, v => Room.Set("ai", v));
                 bool ready = Room.CanStart;
-                Ui.Btn(second, Localization.Get(ready ? "start_match" : "need_two"), 0, 230, 880, 120, ready ? UITheme.Success : UITheme.InkMuted, () => Room.StartMatch(MenuScreen.Avatars), ready ? "icon_dice" : null);
+                Ui.Btn(second, Localization.Get(Room.Starting ? "connecting" : ready ? "start_match" : "need_two"), 0, 230, 880, 120, ready ? UITheme.Success : UITheme.InkMuted, () => Room.StartMatch(), ready ? "icon_dice" : null);
             }
             else
             {
